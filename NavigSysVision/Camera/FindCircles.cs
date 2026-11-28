@@ -359,50 +359,98 @@ namespace opengl3
             return contours;
         }
 
-        static public ContourCV[] filter_alone_ps_v2(ContourCV[] contours)
+        /// <summary>
+        /// Оставляет только контуры шаблона: группу соседних контуров с одинаковым шагом и похожей площадью.
+        /// Контуры соединяются, если расстояние между ними меньше link_k * местный шаг (расстояние до ближайшего соседа),
+        /// местные шаги отличаются не больше чем в nn_ratio раз, площади - не больше чем в area_ratio раз.
+        /// Из получившихся групп берётся та, где число контуров ближе к expected_count (при равенстве - самая регулярная).
+        /// Работает, если лишние контуры не ближе ~2 шагов от шаблона (link_k должен быть меньше этого расстояния).
+        /// </summary>
+        /// <param name="expected_count">ожидаемое число кругов (Width*Height); 0 - взять самую большую группу</param>
+        static public ContourCV[] filter_pattern_ps(ContourCV[] contours, int expected_count = 0,
+            double link_k = 1.5, double nn_ratio = 1.5, double area_ratio = 2.5, bool debug = false)
         {
-            var filtr_conts = new List<ContourCV>();
+            if (contours == null || contours.Length < 4) return contours;
+            int n = contours.Length;
 
-            var min_dists = new double[contours.Length];
-
-            for (int i = 0; i < contours.Length; i++)
+            // местный шаг: расстояние до ближайшего соседа
+            var nn = new double[n];
+            for (int i = 0; i < n; i++)
             {
-                min_dists[i] = double.MaxValue;
-
-                for (int j = 0; j < contours.Length; j++)
+                nn[i] = double.MaxValue;
+                for (int j = 0; j < n; j++)
                 {
-                    if (i != j)
-                    {
-
-                        var cur_dist = distContours(contours[i], contours[j]);
-                        if (cur_dist < min_dists[i])
-                        {
-                            min_dists[i] = cur_dist;
-                        }
-
-                    }
+                    if (i == j) continue;
+                    var d = distContours(contours[i], contours[j]);
+                    if (d < nn[i]) nn[i] = d;
                 }
             }
-            var sort_arr = (double[])min_dists.Clone();
-            Array.Sort(sort_arr);
-            if (contours.Length > 3)
+
+            // объединение соседей в группы (система непересекающихся множеств)
+            var parent = new int[n];
+            for (int i = 0; i < n; i++) parent[i] = i;
+            Func<int, int> find = null;
+            find = (int x) =>
             {
-                var med_ind = (int)(contours.Length / 2);
-                var min_dist_real = sort_arr[med_ind] * 1.2;
-                for (int i = 0; i < min_dists.Length; i++)
+                while (parent[x] != x)
                 {
-                    if (min_dists[i] < min_dist_real)
-                    {
-                        filtr_conts.Add(contours[i]);
-                    }
+                    parent[x] = parent[parent[x]];
+                    x = parent[x];
                 }
+                return x;
+            };
 
-                return filtr_conts.ToArray();
-
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 1; j < n; j++)
+                {
+                    double lo = Math.Min(nn[i], nn[j]);
+                    double hi = Math.Max(nn[i], nn[j]);
+                    if (lo <= 0 || hi > nn_ratio * lo) continue;                         // разный шаг
+                    if (distContours(contours[i], contours[j]) >= link_k * lo) continue;  // не соседи
+                    double a_lo = Math.Min(contours[i].area, contours[j].area);
+                    double a_hi = Math.Max(contours[i].area, contours[j].area);
+                    if (a_lo <= 0 || a_hi > area_ratio * a_lo) continue;                 // разный размер
+                    int ri = find(i), rj = find(j);
+                    if (ri != rj) parent[ri] = rj;
+                }
             }
 
+            var groups = new Dictionary<int, List<int>>();
+            for (int i = 0; i < n; i++)
+            {
+                int r = find(i);
+                if (!groups.ContainsKey(r)) groups[r] = new List<int>();
+                groups[r].Add(i);
+            }
 
-            return contours;
+            // выбор группы шаблона
+            List<int> best = null;
+            int best_err = int.MaxValue;
+            double best_cv = double.MaxValue;
+            foreach (var g in groups.Values)
+            {
+                if (g.Count < 4) continue;
+                double mean = 0;
+                foreach (var i in g) mean += nn[i];
+                mean /= g.Count;
+                double var_ = 0;
+                foreach (var i in g) var_ += (nn[i] - mean) * (nn[i] - mean);
+                double cv = Math.Sqrt(var_ / g.Count) / mean;   // разброс шага в группе
+                int err = expected_count > 0 ? Math.Abs(g.Count - expected_count) : -g.Count;
+                if (debug) Console.WriteLine("filter_pattern_ps: group " + g.Count + " step " + Math.Round(mean, 1) + " cv " + Math.Round(cv, 3));
+                if (err < best_err || (err == best_err && cv < best_cv))
+                {
+                    best_err = err;
+                    best_cv = cv;
+                    best = g;
+                }
+            }
+            if (best == null) return new ContourCV[0];
+
+            var res = new ContourCV[best.Count];
+            for (int k = 0; k < best.Count; k++) res[k] = contours[best[k]];
+            return res;
         }
     }
     /// <summary>
@@ -1318,7 +1366,7 @@ namespace opengl3
             if(find_cont)
             {
                 contours_comp = ContourCV.only_same_centres_v2(contours_comp, 3);
-                contours_comp = ContourCV.filter_alone_ps(contours_comp);//_filtr
+                contours_comp = ContourCV.filter_pattern_ps(contours_comp, pattern_size.Width * pattern_size.Height);
             }
             
 
