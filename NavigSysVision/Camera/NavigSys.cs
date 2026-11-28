@@ -330,13 +330,18 @@ namespace opengl3
         long[][] ring_cnt;   // номер кадра
         int[] ring_pos = new int[6];
         /// <summary>допустимая разница времени прихода кадров пары, мс; при большей разнице инструмент в этом цикле не ищется</summary>
-        double max_sync_ms = 5;
+        double max_sync_ms = 8;   // меньше половины периода кадра (8.3 мс при 60 fps)
         /// <summary>постоянная задержка доставки кадров каждой камеры, мс (вычитается из времени прихода); подбирается по статистике sync</summary>
         double[] cam_latency_ms = new double[6];
         // статистика для вывода в консоль
         int sync_n = 0, sync_bad = 0;
         double sync_sum_ms = 0, sync_max_ms = 0;
         double sync_signed_sum_ms = 0;
+        // время одного прохода основного цикла
+        double loop_sum_ms = 0;
+        int loop_n = 0;
+        /// <summary>масштаб окон cam0/cam1 (1 - полный размер); на обработку не влияет</summary>
+        double display_scale = 0.5;
         /// <summary>как часто печатать статистику синхронизации (число пар; 0 - не печатать)</summary>
         int sync_print_every = 300;
 
@@ -424,8 +429,10 @@ namespace opengl3
             {
                 Console.WriteLine("sync: пар " + sync_n + "; разница времени средн " + Math.Round(sync_sum_ms / sync_n, 2)
                     + " мс, макс " + Math.Round(sync_max_ms, 2) + " мс; cam2-cam1 средн " + Math.Round(sync_signed_sum_ms / sync_n, 2)
-                    + " мс; вне допуска " + sync_bad);
+                    + " мс; вне допуска " + sync_bad
+                    + (loop_n > 0 ? "; цикл средн " + Math.Round(loop_sum_ms / loop_n, 1) + " мс (" + Math.Round(1000.0 * loop_n / loop_sum_ms, 1) + " fps)" : ""));
                 sync_n = 0; sync_bad = 0; sync_sum_ms = 0; sync_max_ms = 0; sync_signed_sum_ms = 0;
+                loop_sum_ms = 0; loop_n = 0;
             }
             return true;
         }
@@ -502,17 +509,21 @@ namespace opengl3
 
             bool calibr_board = false;
 
-            bool debug = true;
+            bool debug = false;   // true - в окнах показываются найденные контуры (медленнее)
+            var mats_disp = new Mat[cams_num];
+            for (int i = 0; i < cams_num; i++) mats_disp[i] = new Mat();
 
             while (true)
             {
+                long t_loop0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var ps_all_2d = new System.Drawing.PointF[cams_num][];
                 // оба кадра берутся сразу и с ближайшим временем, до обработки:
                 // раньше вторая камера копировалась после поиска кругов на первой и была новее на несколько кадров
                 double pair_dt_ms;
                 bool pair_ok = take_synced_frames(mats_show, cur_counter, out pair_dt_ms);
                 bool pair_synced = pair_ok && pair_dt_ms <= max_sync_ms;
-                for (int i = 0; i < cams_num; i++)
+                // кадры двух камер обрабатываются параллельно (поиск кругов - самая долгая часть цикла)
+                System.Threading.Tasks.Parallel.For(0, cams_num, i =>
                 {
                     bool has_frame = pair_ok;
                     if (has_frame && fon_inited)
@@ -521,7 +532,9 @@ namespace opengl3
                     }
                     if (has_frame)
                     {
+                        mats[i]?.Dispose();
                         mats[i] = mats_show[i].Clone();
+                        mats_find[i]?.Dispose();
                         if (calibr_board)
                         {
                             mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size,true, true);
@@ -561,7 +574,7 @@ namespace opengl3
                         }
                     }
                         
-                }
+                });
 
                 tools_meas_cur = null;
                 if(!calibr_board)
@@ -641,10 +654,10 @@ namespace opengl3
                     {
                         
 
-                        if (calibr_board)
-                        { 
-                            //CvInvoke.Imshow("cam" + i, mats_show[i]);
-                            CvInvoke.Imshow("cam" + i, mats_find[i]);
+                        if (display_scale > 0 && display_scale < 1)
+                        {
+                            CvInvoke.Resize(mats_find[i], mats_disp[i], Size.Empty, display_scale, display_scale, Inter.Area);
+                            CvInvoke.Imshow("cam" + i, mats_disp[i]);
                         }
                         else
                         {
@@ -656,7 +669,9 @@ namespace opengl3
                 }
                 
                 //send
-                int key = CvInvoke.WaitKey(10);
+                int key = CvInvoke.WaitKey(1);
+                loop_sum_ms += (System.Diagnostics.Stopwatch.GetTimestamp() - t_loop0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                loop_n++;
                 if (key == 's')
                 {
                     Console.WriteLine("s_pressed");
