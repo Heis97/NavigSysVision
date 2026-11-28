@@ -276,8 +276,8 @@ namespace opengl3
 
             capture.Set(CapProp.FrameWidth, cameraSize.Width);
             capture.Set(CapProp.FrameHeight, cameraSize.Height);
-            capture.Set(CapProp.Backlight, 0);
-            capture.Set(CapProp.Exposure, -2);
+            capture.Set(CapProp.Backlight, 2);
+            capture.Set(CapProp.Exposure, -6);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));
             //capture.Set(CapProp.Fps, 30);
             cameraSize.Width = (int)capture.Get(CapProp.FrameWidth);
@@ -326,7 +326,7 @@ namespace opengl3
         private void con_navig_sys()
         {
 
-            calib_cam();
+            //calib_cam();
 
             videoStart(cam1_ind, 0);
             videoStart(cam2_ind, 1);
