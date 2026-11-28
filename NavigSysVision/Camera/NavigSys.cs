@@ -330,7 +330,7 @@ namespace opengl3
         long[][] ring_cnt;   // номер кадра
         int[] ring_pos = new int[6];
         /// <summary>допустимая разница времени прихода кадров пары, мс; при большей разнице инструмент в этом цикле не ищется</summary>
-        double max_sync_ms = 5;
+        double max_sync_ms = 7.55;
         /// <summary>постоянная задержка доставки кадров каждой камеры, мс (вычитается из времени прихода); подбирается по статистике sync</summary>
         double[] cam_latency_ms = new double[6];
         // статистика для вывода в консоль
@@ -360,6 +360,7 @@ namespace opengl3
         /// <returns>false, если у какой-то камеры ещё нет кадров</returns>
         bool take_synced_frames(Mat[] dst, long[] cnt_out, out double dt_ms)
         {
+            //  cam_latency_ms[1] = 4.6;
             dt_ms = 0;
             double tick_ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             lock (mat_lock)
