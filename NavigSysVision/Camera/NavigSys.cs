@@ -234,9 +234,8 @@ namespace opengl3
             navig_tools = ToolLibrary.Load("tools_navig.json");
             navig_tools.Save("tools_navig.json");
             for (int i = 0; i < mat_global.Length; i++) mat_global[i] = new Mat();
-
-            var conf1 = "cam1_cam_cal121126_2a.txt";
-            var conf2 = "cam2_cam_cal121126_2a.txt";
+            var conf1 = "cam1_cal281126_1a.txt";
+            var conf2 = "cam2_cal281126_1a.txt";
             Console.WriteLine("loadScanner");
             var cam1 = CameraCV.load_camera(conf1);
             var cam2 = CameraCV.load_camera(conf2);
@@ -244,7 +243,7 @@ namespace opengl3
 
             stereo_cam = new StereoCamera(new CameraCV[] { cam1, cam2 });
 
-            var stereo_cal_1 = "cam_cal121126_2";
+            var stereo_cal_1 = "cam_cal281126_1";
             var frms_stereo = FrameLoader.loadImages_stereoCV(@"cam1\" + stereo_cal_1, @"cam2\" + stereo_cal_1,  FrameType.Pattern, false);
             stereo_cam.calibrate_stereo(frms_stereo,PatternType.Mesh,chess_size,markSize);
 
@@ -266,7 +265,7 @@ namespace opengl3
             capture.Set(CapProp.FrameWidth, cameraSize.Width);
             capture.Set(CapProp.FrameHeight, cameraSize.Height);
             capture.Set(CapProp.Backlight, 0);
-            capture.Set(CapProp.Exposure, -3);
+            capture.Set(CapProp.Exposure, -2);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));
             //capture.Set(CapProp.Fps, 30);
             cameraSize.Width = (int)capture.Get(CapProp.FrameWidth);
@@ -308,14 +307,14 @@ namespace opengl3
         }
         void calib_cam()
         {
-            var frms_1 = FrameLoader.loadImages_diff(@"cam2\cam_cal121126_2", FrameType.Pattern, PatternType.Mesh);//
+            var frms_1 = FrameLoader.loadImages_diff(@"cam1\cam_cal281126_1", FrameType.Pattern, PatternType.Mesh);//
             var cam1 = new CameraCV(frms_1, chess_size, markSize, null);
-            cam1.save_camera("cam2_cam_cal121126_2a.txt");
+            cam1.save_camera("cam1_cal281126_1a.txt");
         }
         private void con_navig_sys()
         {
 
-            //calib_cam();
+            calib_cam();
 
             videoStart(cam1_ind, 0);
             videoStart(cam2_ind, 1);
@@ -326,7 +325,7 @@ namespace opengl3
             server_thread1.Start();
 
         }
-        string cur_save_fold = "cam_cal121126_3";
+        string cur_save_fold = "cam_cal281126_2";
         int glob_im_coubter = 0;
 
         bool fon_inited = false;
@@ -368,7 +367,7 @@ namespace opengl3
             var burst_ps_last = new System.Drawing.PointF[cams_num][];
             var cur_counter = new long[cams_num];
 
-            bool calibr_board = true;
+            bool calibr_board = false;
 
             while (true)
             {
@@ -395,7 +394,7 @@ namespace opengl3
                         mats[i] = mats_show[i].Clone();
                         if (calibr_board)
                         {
-                            mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size,true, false);
+                            mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size,true, true);
                         }
                         
                         else
@@ -426,38 +425,42 @@ namespace opengl3
                         
                 }
 
-                var ps3d = stereo_cam.comp_points_3d_not_matched(ps_all_2d[0], ps_all_2d[1]);
-                var msg = new StringBuilder();
-
-                foreach (var tool in navig_tools.Tools)
+                if(!calibr_board)
                 {
-                    var meas = (ps3d != null && ps3d.Length >= 3) ? tool.find_tool(ps3d) : null;
-                    Matrix<double>? M = null; double rms = -1;
-                    if (meas != null)
+                    var ps3d = stereo_cam.comp_points_3d_not_matched(ps_all_2d[0], ps_all_2d[1]);
+                    var msg = new StringBuilder();
+
+                    foreach (var tool in navig_tools.Tools)
                     {
-                        M = tool.FitPose(meas, out rms);
-                        if (rms > tool.Err) M = null;      // точки сопоставлены неверно — инструмент не принимаем
+                        var meas = (ps3d != null && ps3d.Length >= 3) ? tool.find_tool(ps3d) : null;
+                        Matrix<double>? M = null; double rms = -1;
+                        if (meas != null)
+                        {
+                            M = tool.FitPose(meas, out rms);
+                            if (rms > tool.Err) M = null;      // точки сопоставлены неверно — инструмент не принимаем
+                        }
+
+                        if (M != null)
+                        {
+                            draw_3d_ps(meas, ref mats_find, 255, 0, 0, 2);
+                            draw_tool_frame(M, mats_find, tool.Ind);
+                        }
+                        msg.Append(PoseLine(frame_id, tool.Ind, M, rms));
                     }
 
-                    if (M != null)
+                    if (_TCPserver1.connected) _TCPserver1.pushBuffer(msg.ToString());
+                    frame_id++;
+
+                    var ps_all = find_scene(ps3d, navig_tools);
+                    if (ps_all != null)
                     {
-                        draw_3d_ps(meas, ref mats_find, 255, 0, 0, 2);
-                        draw_tool_frame(M, mats_find, tool.Ind);
+                        if (ps_all.Length > 0)
+                        {
+                            draw_3d_ps(ps_all[0], ref mats_find, 255, 0, 0, 2);
+                        }
                     }
-                    msg.Append(PoseLine(frame_id, tool.Ind, M, rms));
                 }
-
-                if (_TCPserver1.connected) _TCPserver1.pushBuffer(msg.ToString());
-                frame_id++;
-
-                var ps_all = find_scene(ps3d, navig_tools);
-                if (ps_all != null)
-                {
-                    if(ps_all.Length > 0)
-                    {
-                        draw_3d_ps(ps_all[0], ref mats_find,255,0,0,2);
-                    }
-                }
+                
                 
                 if (burst_active)
                 {
