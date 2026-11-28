@@ -220,6 +220,8 @@ namespace opengl3
         TCPserver _TCPserver1;
         Thread server_thread1;
         StereoCamera stereo_cam;
+        /// <summary>true - заново откалибровать стерео по кадрам и перезаписать файл stereo_*.txt</summary>
+        bool recalibrate_stereo = false;
 
         ToolLibrary navig_tools;
         public NavigVision()
@@ -236,16 +238,26 @@ namespace opengl3
             for (int i = 0; i < mat_global.Length; i++) mat_global[i] = new Mat();
             var conf1 = "cam1_cal281126_1a.txt";
             var conf2 = "cam2_cal281126_1a.txt";
-            Console.WriteLine("loadScanner");
-            var cam1 = CameraCV.load_camera(conf1);
-            var cam2 = CameraCV.load_camera(conf2);
-            Console.WriteLine("load_camera");
-
-            stereo_cam = new StereoCamera(new CameraCV[] { cam1, cam2 });
-
             var stereo_cal_1 = "cam_cal281126_1";
-            var frms_stereo = FrameLoader.loadImages_stereoCV(@"cam1\" + stereo_cal_1, @"cam2\" + stereo_cal_1,  FrameType.Pattern, false);
-            stereo_cam.calibrate_stereo(frms_stereo,PatternType.Mesh,chess_size,markSize);
+            // готовый результат стереокалибровки: если файл есть, калибровка при запуске не выполняется
+            var stereo_file = "stereo_" + stereo_cal_1 + ".txt";
+
+            if (!recalibrate_stereo) stereo_cam = StereoCamera.load_stereo(stereo_file);
+
+            if (stereo_cam == null)
+            {
+                Console.WriteLine("loadScanner");
+                var cam1 = CameraCV.load_camera(conf1);
+                var cam2 = CameraCV.load_camera(conf2);
+                Console.WriteLine("load_camera");
+
+                stereo_cam = new StereoCamera(new CameraCV[] { cam1, cam2 });
+
+                var frms_stereo = FrameLoader.loadImages_stereoCV(@"cam1\" + stereo_cal_1, @"cam2\" + stereo_cal_1,  FrameType.Pattern, false);
+                stereo_cam.calibrate_stereo(frms_stereo,PatternType.Mesh,chess_size,markSize);
+                // сохраняем только результат совместной калибровки по всем кадрам
+                if (stereo_cam.stereo_rms >= 0) stereo_cam.save_stereo(stereo_file);
+            }
 
             //cs0_inv = new Matrix<double>(4, 4);
             //CvInvoke.Invert(stereo_cam.cameraCVs[0].matrixCS, cs0_inv, DecompMethod.LU);

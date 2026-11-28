@@ -386,6 +386,59 @@ namespace opengl3
         /// Совместная стереокалибровка по всем кадрам: одно взаимное положение камер,
         /// минимизирующее ошибку репроекции в обеих камерах сразу.
         /// </summary>
+        /// <summary>СКО репроекции совместной стереокалибровки, пикс (-1 - совместная калибровка не выполнялась)</summary>
+        public double stereo_rms = -1;
+
+        /// <summary>
+        /// Сохранение результата стереокалибровки для работы: внутренние параметры обеих камер
+        /// (уже уточнённые совместной калибровкой, если refine_intrinsics) и взаимное положение R.
+        /// </summary>
+        public void save_stereo(string path)
+        {
+            if (cameraCVs == null || cameraCVs.Length < 2 || R == null)
+            {
+                Console.WriteLine("save_stereo: нет результата стереокалибровки, файл не записан");
+                return;
+            }
+            Settings_loader.save_file(path, new object[]
+            {
+                cameraCVs[0].cameramatrix, cameraCVs[0].distortmatrix, cameraCVs[0].image_size,
+                cameraCVs[1].cameramatrix, cameraCVs[1].distortmatrix, cameraCVs[1].image_size,
+                R
+            });
+            Console.WriteLine("save_stereo: " + path);
+        }
+
+        /// <summary>загрузка результата, сохранённого save_stereo; null если файла нет или он повреждён</summary>
+        public static StereoCamera load_stereo(string path)
+        {
+            if (!File.Exists(path)) return null;
+            object[] s;
+            try
+            {
+                s = Settings_loader.load_data(path);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("load_stereo: ошибка чтения " + path + ": " + ex.Message);
+                return null;
+            }
+            if (s.Length < 7 || !(s[0] is Matrix<double>) || !(s[1] is Matrix<double>) || !(s[2] is System.Drawing.Size)
+                || !(s[3] is Matrix<double>) || !(s[4] is Matrix<double>) || !(s[5] is System.Drawing.Size) || !(s[6] is Matrix<double>))
+            {
+                Console.WriteLine("load_stereo: неверный формат файла " + path);
+                return null;
+            }
+            var cam1 = new CameraCV((Matrix<double>)s[0], (Matrix<double>)s[1], (System.Drawing.Size)s[2]);
+            var cam2 = new CameraCV((Matrix<double>)s[3], (Matrix<double>)s[4], (System.Drawing.Size)s[5]);
+            var stereo = new StereoCamera(new CameraCV[] { cam1, cam2 });
+            stereo.R = (Matrix<double>)s[6];
+            stereo.R_inv = new Matrix<double>(4, 4);
+            CvInvoke.Invert(stereo.R, stereo.R_inv, DecompMethod.LU);
+            Console.WriteLine("load_stereo: " + path + "; t " + Math.Round(stereo.R[0, 3], 3) + " " + Math.Round(stereo.R[1, 3], 3) + " " + Math.Round(stereo.R[2, 3], 3));
+            return stereo;
+        }
+
         void calibrate_stereo_joint(MCvPoint3D32f[][] objps, System.Drawing.PointF[][] ps1, System.Drawing.PointF[][] ps2)
         {
             var k1 = cameraCVs[0].cameramatrix.Clone();
@@ -414,6 +467,7 @@ namespace opengl3
             R = new Matrix<double>(4, 4);
             CvInvoke.Invert(m12, R, DecompMethod.LU);
             R_inv = m12;
+            stereo_rms = err;
 
             if (refine_intrinsics)
             {
