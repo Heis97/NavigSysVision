@@ -437,14 +437,19 @@ namespace opengl3
                         
                 }
 
+                tools_meas_cur = null;
                 if(!calibr_board)
                 {
                     var ps3d = stereo_cam.comp_points_3d_not_matched(ps_all_2d[0], ps_all_2d[1]);
                     var msg = new StringBuilder();
+                    tools_meas_cur = new Point3d_GL[navig_tools.Tools.Count][];
+                    int tool_i = 0;
 
                     foreach (var tool in navig_tools.Tools)
                     {
                         var meas = (ps3d != null && ps3d.Length >= 3) ? tool.find_tool(ps3d) : null;
+                        tools_meas_cur[tool_i] = meas;   // точки инструмента в этом кадре (для 'w')
+                        tool_i++;
                         Matrix<double>? M = null; double rms = -1;
                         if (meas != null)
                         {
@@ -561,12 +566,84 @@ namespace opengl3
                 {
                     fon_inited = false;
                 }*/
+                if (key == 'w')
+                {
+                    // эталон инструментов = их точки, найденные в текущем кадре
+                    Console.WriteLine("w_pressed");
+                    set_tools_reference(tools_meas_cur);
+                }
                 if (key == 27) break;  // Esc — выход
             }
 
             foreach (var c in videoCaptures) { c?.Stop(); c?.Dispose(); }
             CvInvoke.DestroyAllWindows();
         }
+        /// <summary>точки каждого инструмента, найденные в последнем кадре (null - не найден)</summary>
+        Point3d_GL[][] tools_meas_cur;
+        string tools_file = "tools_navig.json";
+
+        /// <summary>
+        /// Для каждого видимого сейчас инструмента эталонные точки заменяются найденными в текущем кадре
+        /// (в том же порядке и в той же локальной системе: начало - точка 0, ось X - на точку 1).
+        /// Перед перезаписью tools_navig.json сохраняется резервная копия.
+        /// </summary>
+        void set_tools_reference(Point3d_GL[][] meas_tools)
+        {
+            if (meas_tools == null)
+            {
+                Console.WriteLine("эталон не изменён: инструменты сейчас не ищутся");
+                return;
+            }
+            int n_set = 0;
+            for (int t = 0; t < navig_tools.Tools.Count; t++)
+            {
+                var tool = navig_tools.Tools[t];
+                var meas = t < meas_tools.Length ? meas_tools[t] : null;
+                if (meas == null || meas.Length != tool.Points.Length || meas.Length < 3)
+                {
+                    Console.WriteLine("tool " + tool.Ind + ": не виден, эталон не изменён");
+                    continue;
+                }
+
+                var old_local = tool.Local;
+                var new_local = Point3d_GL.ToLocal(meas);
+
+                // насколько изменились расстояния между точками (для контроля)
+                double max_diff = 0;
+                for (int i = 0; i < new_local.Length; i++)
+                {
+                    for (int j = i + 1; j < new_local.Length; j++)
+                    {
+                        double d_old = (old_local[i] - old_local[j]).magnitude();
+                        double d_new = (new_local[i] - new_local[j]).magnitude();
+                        max_diff = Math.Max(max_diff, Math.Abs(d_new - d_old));
+                    }
+                }
+
+                tool.Points = ToolLibrary.ToArr(new_local);
+                tool.comp_charachter_dists();
+                Console.WriteLine("tool " + tool.Ind + ": новый эталон, расстояния между точками изменились до " + Math.Round(max_diff, 3) + " мм");
+                n_set++;
+            }
+
+            if (n_set == 0) return;
+            try
+            {
+                if (File.Exists(tools_file))
+                {
+                    var backup = Path.GetFileNameWithoutExtension(tools_file) + "_backup_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + Path.GetExtension(tools_file);
+                    File.Copy(tools_file, backup, true);
+                    Console.WriteLine("старый эталон сохранён в " + backup);
+                }
+                navig_tools.Save(tools_file);
+                Console.WriteLine(tools_file + " сохранён");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("ошибка сохранения " + tools_file + ": " + ex.Message);
+            }
+        }
+
         /// <summary>смещение центров шаблона между первым и последним кадром накопления, пикс</summary>
         static string burst_shift(System.Drawing.PointF[] first, System.Drawing.PointF[] last)
         {
