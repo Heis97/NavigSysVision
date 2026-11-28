@@ -277,7 +277,11 @@ namespace opengl3
             capture.Set(CapProp.FrameWidth, cameraSize.Width);
             capture.Set(CapProp.FrameHeight, cameraSize.Height);
             capture.Set(CapProp.Backlight, 2);
-            capture.Set(CapProp.Exposure, -6);
+            capture.Set(CapProp.Exposure, -8);
+
+           // capture.Set(CapProp.AutoExposure, 0);
+           // capture.Set(CapProp.Sharpness, 1000);   // экспозиция 1000 мкс
+            capture.Set(CapProp.Gain, 0);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));
             //capture.Set(CapProp.Fps, 30);
             cameraSize.Width = (int)capture.Get(CapProp.FrameWidth);
@@ -381,6 +385,8 @@ namespace opengl3
 
             bool calibr_board = false;
 
+            bool debug = true;
+
             while (true)
             {
                 var ps_all_2d = new System.Drawing.PointF[cams_num][];
@@ -411,7 +417,15 @@ namespace opengl3
                         
                         else
                         {
-                            FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, false, false); mats_find[i] = mats_show[i].Clone();
+                            if (debug)
+                            {
+                                mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, false, false); 
+                            }
+                            else
+                            {
+                                FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, false, false); mats_find[i] = mats_show[i].Clone();
+                            }
+                          
                         }
 
                         // усреднённое сохранение: берём только новые кадры камеры

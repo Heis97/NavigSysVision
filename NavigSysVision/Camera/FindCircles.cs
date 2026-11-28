@@ -1361,7 +1361,7 @@ namespace opengl3
             var contours_comp = ContourCV.contourCVs(contours);
             ContourCV.comp_cents_lite(ref contours_comp);
 
-            contours_comp = ContourCV.size_filter(contours_comp,20, 3500);
+            contours_comp = ContourCV.size_filter(contours_comp,20, 4500);
 
             if(find_cont)
             {
