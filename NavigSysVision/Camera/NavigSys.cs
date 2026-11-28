@@ -317,24 +317,44 @@ namespace opengl3
                 frame_counter[ind_cam]++;
                 ring_cnt[ind_cam][pos] = frame_counter[ind_cam];
                 ring_pos[ind_cam] = (pos + 1) % RING;
+                int hp = hist_pos[ind_cam];
+                hist_cnt[ind_cam][hp] = frame_counter[ind_cam];
+                hist_t[ind_cam][hp] = t_arrive;
+                hist_pos[ind_cam] = (hp + 1) % HIST;
                 mat_global[ind_cam] = frame;   // последний кадр камеры (освобождается через кольцевой буфер)
             }
             old?.Dispose();
         }
 
         // ---------- синхронизация кадров двух камер ----------
+        // Камеры запускаются одним аппаратным триггером: на каждый импульс каждая камера отдаёт ровно один кадр.
+        // Поэтому пара - это кадры с номерами N (камера 1) и N + cnt_offset (камера 2).
+        // Время прихода кадра гуляет на несколько мс (декодирование MJPEG в потоке камеры), поэтому по нему
+        // оценивается только сдвиг номеров - медианой по нескольким последним кадрам, а не каждая пара отдельно.
+
         /// <summary>сколько последних кадров каждой камеры хранится для подбора пары (6 кадров = 100 мс при 60 fps)</summary>
         const int RING = 6;
         Mat[][] ring_mats;
         long[][] ring_t;     // время прихода кадра, тики Stopwatch
-        long[][] ring_cnt;   // номер кадра
+        long[][] ring_cnt;   // номер кадра (с 1)
         int[] ring_pos = new int[6];
-        /// <summary>допустимая разница времени прихода кадров пары, мс; при большей разнице инструмент в этом цикле не ищется</summary>
-        double max_sync_ms = 8;   // меньше половины периода кадра (8.3 мс при 60 fps)
-        /// <summary>постоянная задержка доставки кадров каждой камеры, мс (вычитается из времени прихода); подбирается по статистике sync</summary>
+        /// <summary>история номеров и времени прихода кадров для оценки сдвига номеров</summary>
+        const int HIST = 32;
+        long[][] hist_cnt;
+        long[][] hist_t;
+        int[] hist_pos = new int[6];
+        /// <summary>по скольким последним кадрам оценивается сдвиг номеров (медиана); меньше - быстрее реакция на потерю кадра</summary>
+        int offset_window = 9;
+        /// <summary>пара не используется для триангуляции, если время прихода её кадров различается больше чем на эту долю периода кадра</summary>
+        double max_sync_period_frac = 0.7;
+        /// <summary>постоянная задержка доставки кадров каждой камеры, мс (вычитается из времени прихода); при подборе по номеру обычно не нужна</summary>
         double[] cam_latency_ms = new double[6];
+        long cnt_offset = 0;          // номер кадра камеры 2 минус номер кадра камеры 1 для одного импульса
+        long cnt_offset_prev = long.MinValue;
+        int cnt_offset_changes = 0;
+        double period_ms_est = 0;     // период кадра, оценка по времени прихода
         // статистика для вывода в консоль
-        int sync_n = 0, sync_bad = 0;
+        int sync_n = 0, sync_bad = 0, sync_no_offset = 0;
         double sync_sum_ms = 0, sync_max_ms = 0;
         double sync_signed_sum_ms = 0;
         // время одного прохода основного цикла
@@ -350,66 +370,134 @@ namespace opengl3
             ring_mats = new Mat[cams_num][];
             ring_t = new long[cams_num][];
             ring_cnt = new long[cams_num][];
+            hist_cnt = new long[cams_num][];
+            hist_t = new long[cams_num][];
             for (int i = 0; i < cams_num; i++)
             {
                 ring_mats[i] = new Mat[RING];
                 ring_t[i] = new long[RING];
                 ring_cnt[i] = new long[RING];
+                hist_cnt[i] = new long[HIST];
+                hist_t[i] = new long[HIST];
             }
         }
 
+        bool find_hist_t(int cam, long cnt, out long t)
+        {
+            for (int k = 0; k < HIST; k++)
+            {
+                if (hist_cnt[cam][k] == cnt) { t = hist_t[cam][k]; return true; }
+            }
+            t = 0;
+            return false;
+        }
+
         /// <summary>
-        /// Копирует в dst пару кадров камер с ближайшим временем прихода: самую свежую пару в пределах max_sync_ms,
-        /// а если такой нет - пару с наименьшей разницей. Для одной камеры (или больше двух) - последние кадры.
+        /// Оценка периода кадра и сдвига номеров кадров между камерами (вызывать под mat_lock).
+        /// false - мало данных или ни один сдвиг не даёт согласованного времени (камеры не синхронны).
         /// </summary>
+        bool estimate_offset(double tick_ms)
+        {
+            // период - медиана интервалов между соседними кадрами камеры 1
+            var d = new List<double>();
+            for (int k = 0; k < HIST - 1 && d.Count < 16; k++)
+            {
+                int i = (hist_pos[0] - 1 - k + 2 * HIST) % HIST;
+                int j = (i - 1 + HIST) % HIST;
+                if (hist_cnt[0][i] == 0 || hist_cnt[0][j] == 0) break;
+                if (hist_cnt[0][i] - hist_cnt[0][j] != 1) break;
+                d.Add((hist_t[0][i] - hist_t[0][j]) * tick_ms);
+            }
+            if (d.Count < 4) return false;
+            d.Sort();
+            period_ms_est = d[d.Count / 2];
+
+            int last0 = (hist_pos[0] - 1 + HIST) % HIST;
+            int last1 = (hist_pos[1] - 1 + HIST) % HIST;
+            if (hist_cnt[0][last0] == 0 || hist_cnt[1][last1] == 0) return false;
+            long o0 = hist_cnt[1][last1] - hist_cnt[0][last0];
+
+            double best_med = double.MaxValue;
+            long best_o = 0;
+            var dts = new List<double>();
+            for (long o = o0 - 3; o <= o0 + 3; o++)
+            {
+                dts.Clear();
+                for (int k = 0; k < HIST && dts.Count < offset_window; k++)
+                {
+                    int i = (hist_pos[0] - 1 - k + 2 * HIST) % HIST;
+                    long c1 = hist_cnt[0][i];
+                    if (c1 == 0) break;
+                    long t2;
+                    if (!find_hist_t(1, c1 + o, out t2)) continue;   // парный кадр ещё не пришёл или уже вытеснен
+                    double t1_ms = hist_t[0][i] * tick_ms - cam_latency_ms[0];
+                    double t2_ms = t2 * tick_ms - cam_latency_ms[1];
+                    dts.Add(Math.Abs(t2_ms - t1_ms));
+                }
+                if (dts.Count < offset_window / 2 + 1) continue;
+                dts.Sort();
+                double med = dts[dts.Count / 2];
+                if (med < best_med) { best_med = med; best_o = o; }
+            }
+            if (best_med == double.MaxValue) return false;
+            if (best_med > max_sync_period_frac * period_ms_est) return false;   // ни один сдвиг не подходит
+
+            cnt_offset = best_o;
+            if (cnt_offset_prev != long.MinValue && cnt_offset != cnt_offset_prev) cnt_offset_changes++;
+            cnt_offset_prev = cnt_offset;
+            return true;
+        }
+
+        /// <summary>
+        /// Копирует в dst пару кадров одного импульса триггера: самый свежий кадр камеры 1, для которого
+        /// уже пришёл кадр камеры 2 с номером N + cnt_offset. Если сдвиг пока не определён (запуск, нет синхронизации) -
+        /// последние кадры камер, synced = false. Для одной камеры (или больше двух) - последние кадры.
+        /// </summary>
+        /// <param name="synced">true - кадры одного импульса, можно триангулировать</param>
         /// <returns>false, если у какой-то камеры ещё нет кадров</returns>
-        bool take_synced_frames(Mat[] dst, long[] cnt_out, out double dt_ms)
+        bool take_synced_frames(Mat[] dst, long[] cnt_out, out double dt_ms, out bool synced)
         {
             dt_ms = 0;
+            synced = false;
             double tick_ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             lock (mat_lock)
             {
-                if (cams_num != 2)
+                if (cams_num != 2 || !estimate_offset(tick_ms))
                 {
                     for (int c = 0; c < cams_num; c++)
                     {
                         int last = (ring_pos[c] + RING - 1) % RING;
                         if (ring_mats[c][last] == null) return false;
+                    }
+                    for (int c = 0; c < cams_num; c++)
+                    {
+                        int last = (ring_pos[c] + RING - 1) % RING;
                         dst[c]?.Dispose();
                         dst[c] = ring_mats[c][last].Clone();
                         cnt_out[c] = ring_cnt[c][last];
                     }
+                    if (cams_num == 2) sync_no_offset++;
+                    synced = cams_num != 2;
                     return true;
                 }
 
                 int best_a = -1, best_b = -1;
-                double best_dt = double.MaxValue, best_signed = 0;
-                double best_t = double.MinValue;
+                long best_c = long.MinValue;
                 for (int a = 0; a < RING; a++)
                 {
                     if (ring_mats[0][a] == null) continue;
-                    double ta = ring_t[0][a] * tick_ms - cam_latency_ms[0];
+                    long c1 = ring_cnt[0][a];
+                    if (c1 <= best_c) continue;
                     for (int b = 0; b < RING; b++)
                     {
-                        if (ring_mats[1][b] == null) continue;
-                        double tb = ring_t[1][b] * tick_ms - cam_latency_ms[1];
-                        double signed = tb - ta;
-                        double dt = Math.Abs(signed);
-                        double t_pair = Math.Min(ta, tb);
-                        bool ok = dt <= max_sync_ms;
-                        bool best_ok = best_dt <= max_sync_ms;
-                        bool take;
-                        if (best_a < 0) take = true;
-                        else if (ok) take = !best_ok || t_pair > best_t;   // в допуске - самая свежая
-                        else take = !best_ok && dt < best_dt;              // вне допуска - самая близкая
-                        if (take)
+                        if (ring_mats[1][b] != null && ring_cnt[1][b] == c1 + cnt_offset)
                         {
-                            best_a = a; best_b = b;
-                            best_dt = dt; best_signed = signed; best_t = t_pair;
+                            best_a = a; best_b = b; best_c = c1;
+                            break;
                         }
                     }
                 }
-                if (best_a < 0) return false;
+                if (best_a < 0) return false;   // парные кадры уже вытеснены (очень долгий цикл)
 
                 dst[0]?.Dispose();
                 dst[0] = ring_mats[0][best_a].Clone();
@@ -417,21 +505,27 @@ namespace opengl3
                 dst[1] = ring_mats[1][best_b].Clone();
                 cnt_out[0] = ring_cnt[0][best_a];
                 cnt_out[1] = ring_cnt[1][best_b];
-                dt_ms = best_dt;
+
+                double signed = (ring_t[1][best_b] * tick_ms - cam_latency_ms[1]) - (ring_t[0][best_a] * tick_ms - cam_latency_ms[0]);
+                dt_ms = Math.Abs(signed);
+                // защита на время перестройки сдвига после потери кадра: кадры соседних импульсов отстоят почти на период
+                synced = dt_ms <= max_sync_period_frac * period_ms_est;
 
                 sync_n++;
-                sync_sum_ms += best_dt;
-                sync_signed_sum_ms += best_signed;
-                if (best_dt > sync_max_ms) sync_max_ms = best_dt;
-                if (best_dt > max_sync_ms) sync_bad++;
+                sync_sum_ms += dt_ms;
+                sync_signed_sum_ms += signed;
+                if (dt_ms > sync_max_ms) sync_max_ms = dt_ms;
+                if (!synced) sync_bad++;
             }
             if (sync_print_every > 0 && sync_n >= sync_print_every)
             {
                 Console.WriteLine("sync: пар " + sync_n + "; разница времени средн " + Math.Round(sync_sum_ms / sync_n, 2)
                     + " мс, макс " + Math.Round(sync_max_ms, 2) + " мс; cam2-cam1 средн " + Math.Round(sync_signed_sum_ms / sync_n, 2)
-                    + " мс; вне допуска " + sync_bad
+                    + " мс; период " + Math.Round(period_ms_est, 2) + " мс; сдвиг номеров " + cnt_offset
+                    + " (смен " + cnt_offset_changes + "); отброшено " + sync_bad + "; без сдвига " + sync_no_offset
                     + (loop_n > 0 ? "; цикл средн " + Math.Round(loop_sum_ms / loop_n, 1) + " мс (" + Math.Round(1000.0 * loop_n / loop_sum_ms, 1) + " fps)" : ""));
-                sync_n = 0; sync_bad = 0; sync_sum_ms = 0; sync_max_ms = 0; sync_signed_sum_ms = 0;
+                sync_n = 0; sync_bad = 0; sync_no_offset = 0; sync_sum_ms = 0; sync_max_ms = 0; sync_signed_sum_ms = 0;
+                cnt_offset_changes = 0;
                 loop_sum_ms = 0; loop_n = 0;
             }
             return true;
@@ -520,8 +614,9 @@ namespace opengl3
                 // оба кадра берутся сразу и с ближайшим временем, до обработки:
                 // раньше вторая камера копировалась после поиска кругов на первой и была новее на несколько кадров
                 double pair_dt_ms;
-                bool pair_ok = take_synced_frames(mats_show, cur_counter, out pair_dt_ms);
-                bool pair_synced = pair_ok && pair_dt_ms <= max_sync_ms;
+                bool pair_synced;
+                bool pair_ok = take_synced_frames(mats_show, cur_counter, out pair_dt_ms, out pair_synced);
+                pair_synced = pair_ok && pair_synced;
                 // кадры двух камер обрабатываются параллельно (поиск кругов - самая долгая часть цикла)
                 System.Threading.Tasks.Parallel.For(0, cams_num, i =>
                 {
