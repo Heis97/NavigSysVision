@@ -358,6 +358,52 @@ namespace opengl3
 
             return contours;
         }
+
+        static public ContourCV[] filter_alone_ps_v2(ContourCV[] contours)
+        {
+            var filtr_conts = new List<ContourCV>();
+
+            var min_dists = new double[contours.Length];
+
+            for (int i = 0; i < contours.Length; i++)
+            {
+                min_dists[i] = double.MaxValue;
+
+                for (int j = 0; j < contours.Length; j++)
+                {
+                    if (i != j)
+                    {
+
+                        var cur_dist = distContours(contours[i], contours[j]);
+                        if (cur_dist < min_dists[i])
+                        {
+                            min_dists[i] = cur_dist;
+                        }
+
+                    }
+                }
+            }
+            var sort_arr = (double[])min_dists.Clone();
+            Array.Sort(sort_arr);
+            if (contours.Length > 3)
+            {
+                var med_ind = (int)(contours.Length / 2);
+                var min_dist_real = sort_arr[med_ind] * 1.2;
+                for (int i = 0; i < min_dists.Length; i++)
+                {
+                    if (min_dists[i] < min_dist_real)
+                    {
+                        filtr_conts.Add(contours[i]);
+                    }
+                }
+
+                return filtr_conts.ToArray();
+
+            }
+
+
+            return contours;
+        }
     }
     /// <summary>
     /// Субпиксельное уточнение центров кругов.
