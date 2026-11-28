@@ -236,6 +236,7 @@ namespace opengl3
             navig_tools = ToolLibrary.Load("tools_navig.json");
             navig_tools.Save("tools_navig.json");
             for (int i = 0; i < mat_global.Length; i++) mat_global[i] = new Mat();
+            init_ring();
             var conf1 = "cam1_cal281126_1a.txt";
             var conf2 = "cam2_cal281126_1a.txt";
             var stereo_cal_1 = "cam_cal281126_1";
@@ -298,19 +299,135 @@ namespace opengl3
 
         void drawCameras(VideoCapture cap)
         {
+            // время прихода кадра - до декодирования, чтобы время Retrieve (MJPG) не добавляло разброс
+            long t_arrive = System.Diagnostics.Stopwatch.GetTimestamp();
             int ind_cam = Array.IndexOf(camera_ind_ptr, cap.Ptr);
             if (ind_cam < 0 || ind_cam >= cams_num) return;
 
             var frame = new Mat();
             if (!cap.Retrieve(frame) || frame.IsEmpty) { frame.Dispose(); return; }
 
+            Mat old;
             lock (mat_lock)
             {
-                mat_global[ind_cam].Dispose();
-                mat_global[ind_cam] = frame;
+                int pos = ring_pos[ind_cam];
+                old = ring_mats[ind_cam][pos];
+                ring_mats[ind_cam][pos] = frame;
+                ring_t[ind_cam][pos] = t_arrive;
                 frame_counter[ind_cam]++;
+                ring_cnt[ind_cam][pos] = frame_counter[ind_cam];
+                ring_pos[ind_cam] = (pos + 1) % RING;
+                mat_global[ind_cam] = frame;   // последний кадр камеры (освобождается через кольцевой буфер)
             }
+            old?.Dispose();
+        }
 
+        // ---------- синхронизация кадров двух камер ----------
+        /// <summary>сколько последних кадров каждой камеры хранится для подбора пары (6 кадров = 100 мс при 60 fps)</summary>
+        const int RING = 6;
+        Mat[][] ring_mats;
+        long[][] ring_t;     // время прихода кадра, тики Stopwatch
+        long[][] ring_cnt;   // номер кадра
+        int[] ring_pos = new int[6];
+        /// <summary>допустимая разница времени прихода кадров пары, мс; при большей разнице инструмент в этом цикле не ищется</summary>
+        double max_sync_ms = 5;
+        /// <summary>постоянная задержка доставки кадров каждой камеры, мс (вычитается из времени прихода); подбирается по статистике sync</summary>
+        double[] cam_latency_ms = new double[6];
+        // статистика для вывода в консоль
+        int sync_n = 0, sync_bad = 0;
+        double sync_sum_ms = 0, sync_max_ms = 0;
+        double sync_signed_sum_ms = 0;
+        /// <summary>как часто печатать статистику синхронизации (число пар; 0 - не печатать)</summary>
+        int sync_print_every = 300;
+
+        void init_ring()
+        {
+            ring_mats = new Mat[cams_num][];
+            ring_t = new long[cams_num][];
+            ring_cnt = new long[cams_num][];
+            for (int i = 0; i < cams_num; i++)
+            {
+                ring_mats[i] = new Mat[RING];
+                ring_t[i] = new long[RING];
+                ring_cnt[i] = new long[RING];
+            }
+        }
+
+        /// <summary>
+        /// Копирует в dst пару кадров камер с ближайшим временем прихода: самую свежую пару в пределах max_sync_ms,
+        /// а если такой нет - пару с наименьшей разницей. Для одной камеры (или больше двух) - последние кадры.
+        /// </summary>
+        /// <returns>false, если у какой-то камеры ещё нет кадров</returns>
+        bool take_synced_frames(Mat[] dst, long[] cnt_out, out double dt_ms)
+        {
+            dt_ms = 0;
+            double tick_ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            lock (mat_lock)
+            {
+                if (cams_num != 2)
+                {
+                    for (int c = 0; c < cams_num; c++)
+                    {
+                        int last = (ring_pos[c] + RING - 1) % RING;
+                        if (ring_mats[c][last] == null) return false;
+                        dst[c]?.Dispose();
+                        dst[c] = ring_mats[c][last].Clone();
+                        cnt_out[c] = ring_cnt[c][last];
+                    }
+                    return true;
+                }
+
+                int best_a = -1, best_b = -1;
+                double best_dt = double.MaxValue, best_signed = 0;
+                double best_t = double.MinValue;
+                for (int a = 0; a < RING; a++)
+                {
+                    if (ring_mats[0][a] == null) continue;
+                    double ta = ring_t[0][a] * tick_ms - cam_latency_ms[0];
+                    for (int b = 0; b < RING; b++)
+                    {
+                        if (ring_mats[1][b] == null) continue;
+                        double tb = ring_t[1][b] * tick_ms - cam_latency_ms[1];
+                        double signed = tb - ta;
+                        double dt = Math.Abs(signed);
+                        double t_pair = Math.Min(ta, tb);
+                        bool ok = dt <= max_sync_ms;
+                        bool best_ok = best_dt <= max_sync_ms;
+                        bool take;
+                        if (best_a < 0) take = true;
+                        else if (ok) take = !best_ok || t_pair > best_t;   // в допуске - самая свежая
+                        else take = !best_ok && dt < best_dt;              // вне допуска - самая близкая
+                        if (take)
+                        {
+                            best_a = a; best_b = b;
+                            best_dt = dt; best_signed = signed; best_t = t_pair;
+                        }
+                    }
+                }
+                if (best_a < 0) return false;
+
+                dst[0]?.Dispose();
+                dst[0] = ring_mats[0][best_a].Clone();
+                dst[1]?.Dispose();
+                dst[1] = ring_mats[1][best_b].Clone();
+                cnt_out[0] = ring_cnt[0][best_a];
+                cnt_out[1] = ring_cnt[1][best_b];
+                dt_ms = best_dt;
+
+                sync_n++;
+                sync_sum_ms += best_dt;
+                sync_signed_sum_ms += best_signed;
+                if (best_dt > sync_max_ms) sync_max_ms = best_dt;
+                if (best_dt > max_sync_ms) sync_bad++;
+            }
+            if (sync_print_every > 0 && sync_n >= sync_print_every)
+            {
+                Console.WriteLine("sync: пар " + sync_n + "; разница времени средн " + Math.Round(sync_sum_ms / sync_n, 2)
+                    + " мс, макс " + Math.Round(sync_max_ms, 2) + " мс; cam2-cam1 средн " + Math.Round(sync_signed_sum_ms / sync_n, 2)
+                    + " мс; вне допуска " + sync_bad);
+                sync_n = 0; sync_bad = 0; sync_sum_ms = 0; sync_max_ms = 0; sync_signed_sum_ms = 0;
+            }
+            return true;
         }
         long[] frame_counter = new long[6];   // номер последнего кадра каждой камеры (меняется под mat_lock)
         /// <summary>сколько кадров усредняется при сохранении по клавише 's' (1 - сохранять один кадр, как раньше)</summary>
@@ -390,22 +507,17 @@ namespace opengl3
             while (true)
             {
                 var ps_all_2d = new System.Drawing.PointF[cams_num][];
+                // оба кадра берутся сразу и с ближайшим временем, до обработки:
+                // раньше вторая камера копировалась после поиска кругов на первой и была новее на несколько кадров
+                double pair_dt_ms;
+                bool pair_ok = take_synced_frames(mats_show, cur_counter, out pair_dt_ms);
+                bool pair_synced = pair_ok && pair_dt_ms <= max_sync_ms;
                 for (int i = 0; i < cams_num; i++)
                 {
-                    bool has_frame = false;
-                    lock (mat_lock)
+                    bool has_frame = pair_ok;
+                    if (has_frame && fon_inited)
                     {
-                        if (!mat_global[i].IsEmpty)
-                        {
-                            mats_show[i].Dispose();
-                            mats_show[i] = mat_global[i].Clone();
-                            if(fon_inited)
-                            {
-                                mats_show[i]-=mats_fon[i];
-                            }
-                            cur_counter[i] = frame_counter[i];
-                            has_frame = true;
-                        }
+                        mats_show[i] -= mats_fon[i];
                     }
                     if (has_frame)
                     {
@@ -454,7 +566,8 @@ namespace opengl3
                 tools_meas_cur = null;
                 if(!calibr_board)
                 {
-                    var ps3d = stereo_cam.comp_points_3d_not_matched(ps_all_2d[0], ps_all_2d[1]);
+                    // кадры не одновременные - точки не триангулируем, инструмент в этом цикле считается не найденным
+                    var ps3d = pair_synced ? stereo_cam.comp_points_3d_not_matched(ps_all_2d[0], ps_all_2d[1]) : null;
                     var msg = new StringBuilder();
                     tools_meas_cur = new Point3d_GL[navig_tools.Tools.Count][];
                     int tool_i = 0;
