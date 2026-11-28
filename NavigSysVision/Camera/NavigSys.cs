@@ -214,7 +214,7 @@ namespace opengl3
         Size cameraSize = new Size(1920, 1080);
         volatile Mat[] mat_global = new Mat[6];
         int cam1_ind = 2;
-        int cam2_ind = 0;
+        int cam2_ind = 1;
         int cams_num = 2;
         readonly object mat_lock = new object();
         TCPserver _TCPserver1;
@@ -258,9 +258,15 @@ namespace opengl3
             var num_vid = num_imb;
             if (num_vid < 0) num_vid = number;
             videoCaptures[num_vid] = capture;
-            capture.Set(CapProp.FrameWidth, cameraSize.Width);
+            /*capture.Set(CapProp.FrameWidth, cameraSize.Width);
             capture.Set(CapProp.FrameHeight, cameraSize.Height);
             capture.Set(CapProp.Exposure, -11);
+            capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));*/
+
+            capture.Set(CapProp.FrameWidth, cameraSize.Width);
+            capture.Set(CapProp.FrameHeight, cameraSize.Height);
+            capture.Set(CapProp.Backlight, 0);
+            capture.Set(CapProp.Exposure, -3);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));
             //capture.Set(CapProp.Fps, 30);
             cameraSize.Width = (int)capture.Get(CapProp.FrameWidth);
@@ -362,6 +368,8 @@ namespace opengl3
             var burst_ps_last = new System.Drawing.PointF[cams_num][];
             var cur_counter = new long[cams_num];
 
+            bool calibr_board = true;
+
             while (true)
             {
                 var ps_all_2d = new System.Drawing.PointF[cams_num][];
@@ -385,8 +393,15 @@ namespace opengl3
                     if (has_frame)
                     {
                         mats[i] = mats_show[i].Clone();
-                        //mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size,false,false);
-                        FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, false,false); mats_find[i] = mats_show[i].Clone();
+                        if (calibr_board)
+                        {
+                            mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size,true, false);
+                        }
+                        
+                        else
+                        {
+                            FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, false, false); mats_find[i] = mats_show[i].Clone();
+                        }
 
                         // усреднённое сохранение: берём только новые кадры камеры
                         if (burst_active && burst_cnt[i] < save_frames_n && cur_counter[i] != burst_last_counter[i])
@@ -477,8 +492,17 @@ namespace opengl3
                 {
                     if (mats_find[i] != null && !mats_find[i].IsEmpty)
                     {
-                        CvInvoke.Imshow("cam" + i, mats_find[i]);
-                        //CvInvoke.Imshow("cam" + i, mats_show[i]);
+                        
+
+                        if (calibr_board)
+                        { 
+                            //CvInvoke.Imshow("cam" + i, mats_show[i]);
+                            CvInvoke.Imshow("cam" + i, mats_find[i]);
+                        }
+                        else
+                        {
+                            CvInvoke.Imshow("cam" + i, mats_find[i]);
+                        }
                        
                        // mats_show[i].Dispose();
                     }
