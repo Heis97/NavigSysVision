@@ -25,7 +25,7 @@ using System.Text;
 namespace opengl3
 {
 
-    
+
 
     public class ToolDef
     {
@@ -37,7 +37,7 @@ namespace opengl3
         public Point3d_GL[] Local =>
             Points.Select(p => new Point3d_GL(p[0], p[1], p[2])).ToArray();
 
-        
+
         double[] dists = new double[1];
 
 
@@ -87,10 +87,10 @@ namespace opengl3
         public void comp_charachter_dists()
         {
             if (Local == null) return;
-            if (Local.Length <2) return;
+            if (Local.Length < 2) return;
 
-            dists = new double[Local.Length-1];
-            for(int i = 0; i < dists.Length; i++)
+            dists = new double[Local.Length - 1];
+            for (int i = 0; i < dists.Length; i++)
             {
                 dists[i] = (Local[i] - Local[Local.Length - 1]).magnitude();
             }
@@ -98,9 +98,9 @@ namespace opengl3
         public Point3d_GL[] find_tool(Point3d_GL[] ps)
         {
             if (ps.Length < Local.Length) return null;
-            var ps_out = new Point3d_GL[dists.Length+1];
+            var ps_out = new Point3d_GL[dists.Length + 1];
             int ind_main_p = -1;
-            for(int i = 0; i < ps.Length; i++)
+            for (int i = 0; i < ps.Length; i++)
             {
                 var cur_dists = new double[ps.Length];
                 Array.Fill(cur_dists, -1);
@@ -108,18 +108,18 @@ namespace opengl3
                 bool one_dist_have = false;
                 for (int j = 0; j < ps.Length; j++)
                 {
-                    if(i!=j)
+                    if (i != j)
                     {
                         cur_dists[j] = (ps[j] - ps[i]).magnitude();
 
-                        if(Math.Abs(cur_dists[j] - dists[0]) < Err)
+                        if (Math.Abs(cur_dists[j] - dists[0]) < Err)
                         {
                             one_dist_have = true;
                         }
                     }
                 }
 
-                if(one_dist_have)
+                if (one_dist_have)
                 {
                     ind_main_p = i;
                     var dist_have = new int[dists.Length];
@@ -130,7 +130,7 @@ namespace opengl3
                     {
                         for (int k = 0; k < dists.Length; k++)
                         {
-                            if (Math.Abs(cur_dists[j] - dists[k]) < Err && cur_dists[j]>0)
+                            if (Math.Abs(cur_dists[j] - dists[k]) < Err && cur_dists[j] > 0)
                             {
                                 dist_have[k] = j;
                                 dists_real[k] = cur_dists[j];
@@ -141,8 +141,8 @@ namespace opengl3
                     var all_dist_have = true;
                     for (int k = 0; k < dists.Length; k++)
                     {
-                        
-                        if( dist_have[k]>=0)
+
+                        if (dist_have[k] >= 0)
                         {
                             ps_out[k] = ps[dist_have[k]];
                             //Console.Write(Math.Round(dists[k], 2) + "=" + Math.Round(dists_real[k], 2)+";        ");
@@ -155,7 +155,7 @@ namespace opengl3
                     //Console.WriteLine();
                     if (all_dist_have)
                     {
-                        ps_out[ps_out.Length-1] = ps[ind_main_p];
+                        ps_out[ps_out.Length - 1] = ps[ind_main_p];
                         return ps_out;
                     }
                 }
@@ -179,7 +179,7 @@ namespace opengl3
                 t.Points = ToArr(Point3d_GL.ToLocal(t.Local));
                 t.comp_charachter_dists();
             }
-                
+
             return lib;
         }
 
@@ -188,10 +188,10 @@ namespace opengl3
         public static double[][] ToArr(Point3d_GL[] ps) =>
             ps.Select(p => new[] { Math.Round(p.x, 3), Math.Round(p.y, 3), Math.Round(p.z, 3) }).ToArray();
 
-        public  Point3d_GL[][] tools_ps(Point3d_GL[] ps)
+        public Point3d_GL[][] tools_ps(Point3d_GL[] ps)
         {
             var tools_ps_arr = new Point3d_GL[Tools.Count][];
-            for(int i = 0; i < Tools.Count; i++)
+            for (int i = 0; i < Tools.Count; i++)
             {
                 tools_ps_arr[i] = Tools[i].find_tool(ps);
             }
@@ -201,7 +201,7 @@ namespace opengl3
 
     }
 
-    
+
 
 
 
@@ -254,8 +254,8 @@ namespace opengl3
 
                 stereo_cam = new StereoCamera(new CameraCV[] { cam1, cam2 });
 
-                var frms_stereo = FrameLoader.loadImages_stereoCV(@"cam1\" + stereo_cal_1, @"cam2\" + stereo_cal_1,  FrameType.Pattern, false);
-                stereo_cam.calibrate_stereo(frms_stereo,PatternType.Mesh,chess_size,markSize);
+                var frms_stereo = FrameLoader.loadImages_stereoCV(@"cam1\" + stereo_cal_1, @"cam2\" + stereo_cal_1, FrameType.Pattern, false);
+                stereo_cam.calibrate_stereo(frms_stereo, PatternType.Mesh, chess_size, markSize);
                 // сохраняем только результат совместной калибровки по всем кадрам
                 if (stereo_cam.stereo_rms >= 0) stereo_cam.save_stereo(stereo_file);
             }
@@ -280,8 +280,8 @@ namespace opengl3
             capture.Set(CapProp.Backlight, 2);
             capture.Set(CapProp.Exposure, -5);
 
-           // capture.Set(CapProp.AutoExposure, 0);
-           // capture.Set(CapProp.Sharpness, 1000);   // экспозиция 1000 мкс
+            // capture.Set(CapProp.AutoExposure, 0);
+            // capture.Set(CapProp.Sharpness, 1000);   // экспозиция 1000 мкс
             capture.Set(CapProp.Gain, 0);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));
             //capture.Set(CapProp.Fps, 30);
@@ -532,8 +532,24 @@ namespace opengl3
         }
         long[] frame_counter = new long[6];   // номер последнего кадра каждой камеры (меняется под mat_lock)
         /// <summary>сколько кадров усредняется при сохранении по клавише 's' (1 - сохранять один кадр, как раньше)</summary>
-        int save_frames_n = 10;
-        Size chess_size = new Size(11,8);
+        int save_frames_n = 1;
+        /// <summary>в режиме калибровки 's' сохраняет пару, только если шаблон найден на обеих камерах и кадры синхронны</summary>
+        bool calib_save_only_found = true;
+
+        /// <summary>рамка и надпись поверх кадра в режиме калибровки: зелёная - шаблон найден, жёлтая - найден, но кадры не синхронны, красная - не найден</summary>
+        void draw_calib_status(Mat im, bool found, bool synced, int saved)
+        {
+            if (im == null || im.IsEmpty) return;
+            var col = !found ? new MCvScalar(0, 0, 255) : (synced ? new MCvScalar(0, 220, 0) : new MCvScalar(0, 220, 255));
+            int th = Math.Max(10, im.Width / 80);
+            CvInvoke.Rectangle(im, new Rectangle(0, 0, im.Width, im.Height), col, th);
+            string txt = !found ? "NO PATTERN" : (synced ? "PATTERN OK" : "PATTERN OK, NOT SYNC");
+            double fs = im.Width / 600.0;
+            int lw = Math.Max(2, (int)(2 * fs));
+            CvInvoke.PutText(im, txt, new System.Drawing.Point(2 * th, (int)(45 * fs) + th), FontFace.HersheySimplex, fs, col, lw);
+            CvInvoke.PutText(im, "saved: " + saved, new System.Drawing.Point(2 * th, (int)(90 * fs) + th), FontFace.HersheySimplex, fs * 0.7, col, lw);
+        }
+        Size chess_size = new Size(11, 8);
         float markSize = 18.37f;//18.37f;
         void capturingVideo(object sender, EventArgs e)
         {
@@ -562,13 +578,100 @@ namespace opengl3
         string cur_save_fold = "cam_cal281126_2";
         int glob_im_coubter = 0;
 
+        // ---------- вычитание фона ----------
+        // 'f' - снять фон (усреднение fon_frames_n кадров каждой камеры), сохранить в папку fon и включить вычитание
+        // 'd' - включить/выключить вычитание (состояние тоже сохраняется)
+        // При запуске сохранённый фон загружается автоматически.
+        /// <summary>вычитать фон из кадров перед поиском кругов</summary>
         bool fon_inited = false;
+        /// <summary>сколько кадров усредняется при снятии фона</summary>
+        int fon_frames_n = 10;
+        /// <summary>расширение ярких областей фона, пикс (0 - без расширения): гасит края ярких предметов фона при небольших сдвигах и шуме MJPEG</summary>
+        int fon_dilate_px = 2;
+        string fon_folder = "fon";
+        string fon_file(int i) => Path.Combine(fon_folder, "fon_cam" + (i + 1) + ".png");
+        string fon_off_file => Path.Combine(fon_folder, "off.txt");
+        volatile bool fon_size_warned = false;
+
+        /// <summary>рабочая копия фона: исходный фон с расширением ярких областей</summary>
+        Mat prep_fon(Mat raw)
+        {
+            var res = new Mat();
+            if (fon_dilate_px > 0)
+            {
+                int k = 2 * fon_dilate_px + 1;
+                // квадратное ядро k x k из единиц (без перечислений формы ядра - их имена отличаются между версиями Emgu)
+                using (var kernel = new Mat(k, k, DepthType.Cv8U, 1))
+                {
+                    kernel.SetTo(new MCvScalar(1));
+                    // default = постоянная граница со значением 0: для расширения (максимума) это безопасно
+                    CvInvoke.Dilate(raw, res, kernel, new System.Drawing.Point(-1, -1), 1, default, new MCvScalar(0));
+                }
+            }
+            else raw.CopyTo(res);
+            return res;
+        }
+
+        void save_fon(Mat[] fon_raw)
+        {
+            try
+            {
+                Directory.CreateDirectory(fon_folder);
+                for (int i = 0; i < fon_raw.Length; i++) CvInvoke.Imwrite(fon_file(i), fon_raw[i]);   // png - без потерь
+                save_fon_state();
+                Console.WriteLine("фон сохранён в папку " + Path.GetFullPath(fon_folder));
+            }
+            catch (Exception ex) { Console.WriteLine("фон не сохранён: " + ex.Message); }
+        }
+
+        void save_fon_state()
+        {
+            try
+            {
+                Directory.CreateDirectory(fon_folder);
+                if (fon_inited) { if (File.Exists(fon_off_file)) File.Delete(fon_off_file); }
+                else File.WriteAllText(fon_off_file, "вычитание фона выключено (клавиша d)");
+            }
+            catch (Exception ex) { Console.WriteLine("состояние фона не сохранено: " + ex.Message); }
+        }
+
+        /// <summary>загрузка сохранённого фона; false - фона нет (или не для всех камер)</summary>
+        bool load_fon(Mat[] fon)
+        {
+            var loaded = new Mat[fon.Length];
+            for (int i = 0; i < fon.Length; i++)
+            {
+                if (!File.Exists(fon_file(i))) { foreach (var m in loaded) m?.Dispose(); return false; }
+                var raw = CvInvoke.Imread(fon_file(i), ImreadModes.Unchanged);
+                if (raw.IsEmpty) { raw.Dispose(); foreach (var m in loaded) m?.Dispose(); return false; }
+                loaded[i] = prep_fon(raw);
+                raw.Dispose();
+            }
+            for (int i = 0; i < fon.Length; i++) { fon[i]?.Dispose(); fon[i] = loaded[i]; }
+            fon_inited = !File.Exists(fon_off_file);
+            Console.WriteLine("загружен фон из " + Path.GetFullPath(fon_folder) + "; вычитание " + (fon_inited ? "включено" : "выключено"));
+            return true;
+        }
+
+        /// <summary>фон подходит к кадру (размер и формат совпадают)</summary>
+        bool fon_matches(Mat frame, Mat fon)
+        {
+            bool ok = fon != null && !fon.IsEmpty && fon.Size == frame.Size
+                && fon.NumberOfChannels == frame.NumberOfChannels && fon.Depth == frame.Depth;
+            if (!ok && !fon_size_warned)
+            {
+                fon_size_warned = true;
+                Console.WriteLine("фон не совпадает с кадром по размеру/формату - вычитание пропущено, снимите фон заново (f)");
+            }
+            return ok;
+        }
+
         Point3d_GL[][] find_scene(Point3d_GL[] ps3d, ToolLibrary navig_tools)
         {
             if (ps3d == null) return null;
-            if(ps3d.Length <2) return null;
+            if (ps3d.Length < 2) return null;
 
-            var ps_tools  = navig_tools.tools_ps(ps3d);
+            var ps_tools = navig_tools.tools_ps(ps3d);
 
             //find_matrixes and send
             return ps_tools;
@@ -589,8 +692,15 @@ namespace opengl3
                 mats_find[i] = new Mat();
                 mats_fon[i] = new Mat();
             }
-                
-            
+            load_fon(mats_fon);
+
+            // накопление кадров для снятия фона (клавиша 'f')
+            bool fon_active = false;
+            int fon_iters = 0;
+            var fon_acc = new Mat[cams_num];
+            var fon_cnt = new int[cams_num];
+            var fon_last_counter = new long[cams_num];
+
             // накопление кадров для усреднённого сохранения (клавиша 's')
             bool burst_active = false;
             int burst_iters = 0;
@@ -601,7 +711,7 @@ namespace opengl3
             var burst_ps_last = new System.Drawing.PointF[cams_num][];
             var cur_counter = new long[cams_num];
 
-            bool calibr_board = false;
+            bool calibr_board = false;   // переключается клавишей 'c'
 
             bool debug = false;   // true - в окнах показываются найденные контуры (медленнее)
             var mats_disp = new Mat[cams_num];
@@ -611,6 +721,7 @@ namespace opengl3
             {
                 long t_loop0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var ps_all_2d = new System.Drawing.PointF[cams_num][];
+                var pattern_found = new bool[cams_num];
                 // оба кадра берутся сразу и с ближайшим временем, до обработки:
                 // раньше вторая камера копировалась после поиска кругов на первой и была новее на несколько кадров
                 double pair_dt_ms;
@@ -621,31 +732,49 @@ namespace opengl3
                 System.Threading.Tasks.Parallel.For(0, cams_num, i =>
                 {
                     bool has_frame = pair_ok;
-                    if (has_frame && fon_inited)
-                    {
-                        mats_show[i] -= mats_fon[i];
-                    }
                     if (has_frame)
                     {
+                        // накопление фона - по исходным кадрам, только новые кадры камеры
+                        if (fon_active && fon_cnt[i] < fon_frames_n && cur_counter[i] != fon_last_counter[i])
+                        {
+                            fon_last_counter[i] = cur_counter[i];
+                            var f32 = new Mat();
+                            mats_show[i].ConvertTo(f32, DepthType.Cv32F);
+                            if (fon_cnt[i] == 0) fon_acc[i] = f32;
+                            else { CvInvoke.Add(fon_acc[i], f32, fon_acc[i]); f32.Dispose(); }
+                            fon_cnt[i]++;
+                        }
+
+                        // mats - исходный кадр без вычитания фона (сохраняется по 's')
                         mats[i]?.Dispose();
                         mats[i] = mats_show[i].Clone();
+
+                        // вычитание с насыщением: где кадр темнее фона - 0
+                        // при калибровке по шаблону фон не вычитается: шаблон движется, вычитание его портит
+                        if (fon_inited && !calibr_board && fon_matches(mats_show[i], mats_fon[i]))
+                            CvInvoke.Subtract(mats_show[i], mats_fon[i], mats_show[i]);
+
                         mats_find[i]?.Dispose();
                         if (calibr_board)
                         {
-                            mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size,true, true);
+                            mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, true, true);
+                            // шаблон найден и упорядочен; иначе findCircles_v3 оставляет null или массив нулей
+                            var pc = ps_all_2d[i];
+                            int plen = chess_size.Width * chess_size.Height;
+                            pattern_found[i] = pc != null && pc.Length == plen && !(pc[0].IsEmpty && pc[plen - 1].IsEmpty);
                         }
-                        
+
                         else
                         {
                             if (debug)
                             {
-                                mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, false, false); 
+                                mats_find[i] = FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, false, false);
                             }
                             else
                             {
                                 FindCircles.findCircles_v3(mats_show[i], ref ps_all_2d[i], chess_size, false, false); mats_find[i] = mats_show[i].Clone();
                             }
-                          
+
                         }
 
                         // усреднённое сохранение: берём только новые кадры камеры
@@ -668,11 +797,11 @@ namespace opengl3
                             burst_cnt[i]++;
                         }
                     }
-                        
+
                 });
 
                 tools_meas_cur = null;
-                if(!calibr_board)
+                if (!calibr_board)
                 {
                     // кадры не одновременные - точки не триангулируем, инструмент в этом цикле считается не найденным
                     var ps3d = pair_synced ? stereo_cam.comp_points_3d_not_matched(ps_all_2d[0], ps_all_2d[1]) : null;
@@ -712,8 +841,8 @@ namespace opengl3
                         }
                     }
                 }
-                
-                
+
+
                 if (burst_active)
                 {
                     burst_iters++;
@@ -743,11 +872,43 @@ namespace opengl3
                     }
                 }
 
+                if (fon_active)
+                {
+                    fon_iters++;
+                    bool fon_done = true;
+                    for (int i = 0; i < cams_num; i++) fon_done &= fon_cnt[i] >= fon_frames_n;
+                    if (fon_done)
+                    {
+                        var fon_raw = new Mat[cams_num];
+                        for (int i = 0; i < cams_num; i++)
+                        {
+                            fon_raw[i] = new Mat();
+                            fon_acc[i].ConvertTo(fon_raw[i], DepthType.Cv8U, 1.0 / fon_cnt[i]);
+                            fon_acc[i].Dispose();
+                            fon_acc[i] = null;
+                            mats_fon[i]?.Dispose();
+                            mats_fon[i] = prep_fon(fon_raw[i]);
+                        }
+                        fon_inited = true;
+                        fon_size_warned = false;
+                        save_fon(fon_raw);
+                        for (int i = 0; i < cams_num; i++) fon_raw[i].Dispose();
+                        fon_active = false;
+                        Console.WriteLine("фон снят (" + fon_frames_n + " кадров), вычитание включено");
+                    }
+                    else if (fon_iters > 100 * fon_frames_n)
+                    {
+                        Console.WriteLine("снятие фона отменено: камеры не выдали " + fon_frames_n + " новых кадров");
+                        for (int i = 0; i < cams_num; i++) { fon_acc[i]?.Dispose(); fon_acc[i] = null; }
+                        fon_active = false;
+                    }
+                }
+
                 for (int i = 0; i < cams_num; i++)
                 {
                     if (mats_find[i] != null && !mats_find[i].IsEmpty)
                     {
-                        
+                        if (calibr_board) draw_calib_status(mats_find[i], pattern_found[i], pair_synced, glob_im_coubter);
 
                         if (display_scale > 0 && display_scale < 1)
                         {
@@ -758,11 +919,11 @@ namespace opengl3
                         {
                             CvInvoke.Imshow("cam" + i, mats_find[i]);
                         }
-                       
-                       // mats_show[i].Dispose();
+
+                        // mats_show[i].Dispose();
                     }
                 }
-                
+
                 //send
                 int key = CvInvoke.WaitKey(1);
                 loop_sum_ms += (System.Diagnostics.Stopwatch.GetTimestamp() - t_loop0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -770,9 +931,18 @@ namespace opengl3
                 if (key == 's')
                 {
                     Console.WriteLine("s_pressed");
-                    if (save_frames_n <= 1)
+                    bool all_found = pattern_found.All(f => f);
+                    if (calibr_board && calib_save_only_found && !(pair_synced && all_found))
+                    {
+                        var why = new StringBuilder("пара не сохранена:");
+                        for (int i = 0; i < cams_num; i++) if (!pattern_found[i]) why.Append(" шаблон не найден на cam" + (i + 1) + ";");
+                        if (!pair_synced) why.Append(" кадры камер не синхронны;");
+                        Console.WriteLine(why.ToString());
+                    }
+                    else if (save_frames_n <= 1)
                     {
                         UtilOpenCV.saveImage(mats[0], mats[1], glob_im_coubter.ToString(), cur_save_fold);
+                        Console.WriteLine("сохранена пара " + glob_im_coubter + " в " + cur_save_fold);
                         glob_im_coubter++;
                     }
                     else if (!burst_active)
@@ -791,18 +961,42 @@ namespace opengl3
                         Console.WriteLine("накопление " + save_frames_n + " кадров, не двигайте шаблон...");
                     }
                 }
-                /*else if (key == 'f')
+                else if (key == 'c')
                 {
-                    fon_inited = true;
-                    mats_fon[0] = mats[0].Clone();
-                    mats_fon[1] = mats[1].Clone();
-                    //UtilOpenCV.saveImage(mats[0], mats[1], glob_im_coubter.ToString(), cur_save_fold);
-
+                    calibr_board = !calibr_board;
+                    Console.WriteLine("режим калибровки по шаблону " + (calibr_board ? "включён (фон не вычитается)" : "выключен"));
+                }
+                else if (key == 'f')
+                {
+                    // снять фон: в поле зрения не должно быть маркеров, подсветка работает как обычно
+                    if (!fon_active)
+                    {
+                        fon_active = true;
+                        fon_iters = 0;
+                        for (int i = 0; i < cams_num; i++)
+                        {
+                            fon_cnt[i] = 0;
+                            fon_acc[i]?.Dispose();
+                            fon_acc[i] = null;
+                            fon_last_counter[i] = cur_counter[i];
+                        }
+                        Console.WriteLine("снятие фона: " + fon_frames_n + " кадров, уберите маркеры из поля зрения...");
+                    }
                 }
                 else if (key == 'd')
                 {
-                    fon_inited = false;
-                }*/
+                    if (mats_fon[0] == null || mats_fon[0].IsEmpty)
+                    {
+                        Console.WriteLine("фон ещё не снят - нажмите f");
+                    }
+                    else
+                    {
+                        fon_inited = !fon_inited;
+                        fon_size_warned = false;
+                        save_fon_state();
+                        Console.WriteLine("вычитание фона " + (fon_inited ? "включено" : "выключено"));
+                    }
+                }
                 if (key == 'w')
                 {
                     // эталон инструментов = их точки, найденные в текущем кадре
@@ -910,7 +1104,7 @@ namespace opengl3
                     sb.Append(';').Append(M[r, c].ToString(r < 3 && c < 3 ? "F6" : "F3", ci));
             return sb.Append('\n').ToString();
         }
-        void draw_3d_ps(Point3d_GL[] ps3d, ref Mat[] mats_find, int r, int g, int b,int size, bool text = true)
+        void draw_3d_ps(Point3d_GL[] ps3d, ref Mat[] mats_find, int r, int g, int b, int size, bool text = true)
         {
             if (ps3d != null && ps3d.Length > 0 && stereo_cam.R != null)
             {
