@@ -1,0 +1,44 @@
+const uint32_t TICK_US = 4;          // 16 МГц / 64 = 250 кГц -> 4 мкс на тик
+uint16_t freq = 40;
+uint32_t trig_us = 1000, led_us = 0;
+
+uint16_t ticks(uint32_t us, uint16_t top) {
+  uint32_t t = us / TICK_US;
+  return (t > top) ? top : (uint16_t)t;
+}
+
+void apply() {
+  uint16_t top = (uint16_t)(250000UL / freq - 1);
+  ICR1  = top;
+  OCR1A = ticks(trig_us, top);
+  OCR1B = ticks(led_us, top);
+  if (led_us == 0) TCCR1A &= ~_BV(COM1B1);   // подсветка выключена
+  else             TCCR1A |=  _BV(COM1B1);
+}
+
+void setup() {
+  pinMode(9, OUTPUT);
+  pinMode(10, OUTPUT);
+  digitalWrite(10, LOW);
+  TCCR1A = _BV(COM1A1) | _BV(COM1B1) | _BV(WGM11);          // Fast PWM, TOP = ICR1
+  TCCR1B = _BV(WGM13) | _BV(WGM12) | _BV(CS11) | _BV(CS10); // делитель 64
+  apply();
+  Serial.begin(115200);
+}
+
+void loop() {
+  if (!Serial.available()) return;
+  char c = Serial.read();
+  if (c != 'F' && c != 'T' && c != 'L') return;   // пропускаем \r, \n и мусор
+  long v = Serial.parseInt();
+
+  if (c == 'F' && v >= 4 && v <= 120)  freq = v;      // ниже 4 Гц не влезет в 16-битный таймер
+  else if (c == 'T' && v >= 3000)      trig_us = v;   // по мануалу импульс не короче 3 мс
+  else if (c == 'L' && v >= 0)         led_us = v;
+  else return;
+
+  apply();
+  Serial.print("F");  Serial.print(freq);
+  Serial.print(" T"); Serial.print(trig_us);
+  Serial.print(" L"); Serial.println(led_us);
+}

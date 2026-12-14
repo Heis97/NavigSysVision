@@ -213,8 +213,8 @@ namespace opengl3
 
         Size cameraSize = new Size(1920, 1080);
         volatile Mat[] mat_global = new Mat[6];
-        int cam1_ind = 1;
-        int cam2_ind = 2;
+        int cam1_ind = 0;
+        int cam2_ind = 1;
         int cams_num = 2;
         readonly object mat_lock = new object();
         TCPserver _TCPserver1;
@@ -271,7 +271,7 @@ namespace opengl3
             if (num_vid < 0) num_vid = number;
             videoCaptures[num_vid] = capture;
             /*capture.Set(CapProp.FrameWidth, cameraSize.Width);
-            capture.Set(CapProp.FrameHeight, cameraSize.Height);
+            capture.Set(CapProp.FrameHeight, cameraSize.Height);d
             capture.Set(CapProp.Exposure, -11);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));*/
 
