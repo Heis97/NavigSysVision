@@ -282,7 +282,7 @@ namespace opengl3
 
             // capture.Set(CapProp.AutoExposure, 0);
             // capture.Set(CapProp.Sharpness, 1000);   // экспозиция 1000 мкс
-            capture.Set(CapProp.Gain, 0);
+            capture.Set(CapProp.Gain, 20);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));
             //capture.Set(CapProp.Fps, 30);
             cameraSize.Width = (int)capture.Get(CapProp.FrameWidth);

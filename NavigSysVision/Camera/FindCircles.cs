@@ -1344,7 +1344,7 @@ namespace opengl3
             CvInvoke.GaussianBlur(gray, im_tr, new Size(9, 9), -1);
             if (find_cont)
             {
-                CvInvoke.AdaptiveThreshold(im_tr, im_tr, 255, AdaptiveThresholdType.MeanC, ThresholdType.BinaryInv, 5, 5);
+                CvInvoke.AdaptiveThreshold(im_tr, im_tr, 255, AdaptiveThresholdType.MeanC, ThresholdType.BinaryInv, 29, 5);
             }
             else
             {
