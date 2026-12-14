@@ -723,7 +723,7 @@ namespace opengl3
             server_thread1.Start();
 
         }
-        string cur_save_fold = "mark141226_3";
+        string cur_save_fold = "mark141226_2";
         int glob_im_coubter = 0;
 
         // ---------- вычитание фона ----------
@@ -1004,8 +1004,8 @@ namespace opengl3
                     var msg = new StringBuilder();
                     tools_meas_cur = new Point3d_GL[navig_tools.Tools.Count][];
                     int tool_i = 0;
-                    var used1 = new HashSet<int>();   // точки камер, уже отданные найденным инструментам
-                    var used2 = new HashSet<int>();
+                    // все инструменты сразу: точки достаются инструменту, который объясняет больше маркеров
+                    var tool_res = (use_tool_search && cands != null) ? resolve_tools(cands) : null;
 
                     foreach (var tool in navig_tools.Tools)
                     {
@@ -1013,20 +1013,13 @@ namespace opengl3
                         Matrix<double>? M = null; double rms = -1;
                         if (use_tool_search)
                         {
-                            int[] ci = Array.Empty<int>();
-                            var part = (cands != null && cands.Count >= tool_min_pts) ? tool.find_tool_search(cands, used1, used2, tool_min_pts, out ci) : null;
-                            if (part != null && cands != null)
+                            if (tool_res != null && tool_res.TryGetValue(tool_i, out var tr))
                             {
-                                M = tool.FitPoseSubset(part, out rms);
-                                if (M != null && rms <= tool.Err)
-                                {
-                                    for (int k = 0; k < ci.Length; k++)
-                                        if (ci[k] >= 0) { used1.Add(cands[ci[k]].i); used2.Add(cands[ci[k]].j); }
-                                    meas = part.Where(p => p.exist).ToArray();
-                                    // для эталона ('w') нужны все маркеры инструмента
-                                    if (part.All(p => p.exist)) tools_meas_cur[tool_i] = part;
-                                }
-                                else M = null;
+                                M = tr.M;
+                                rms = tr.rms;
+                                meas = tr.part.Where(p => p.exist).ToArray();
+                                // для эталона ('w') нужны все маркеры инструмента
+                                if (tr.part.All(p => p.exist)) tools_meas_cur[tool_i] = tr.part;
                             }
                         }
                         else
@@ -1230,6 +1223,73 @@ namespace opengl3
             foreach (var c in videoCaptures) { c?.Stop(); c?.Dispose(); }
             CvInvoke.DestroyAllWindows();
         }
+        int tool_ambiguous_count = 0;
+
+        /// <summary>
+        /// Распределение точек между инструментами.
+        /// 1) Каждый инструмент ищется отдельно по всем точкам; инструменты упорядочиваются: больше найденных маркеров, меньше ошибка позы.
+        /// 2) По этому порядку инструмент забирает свои точки; если часть уже занята, он ищется заново на свободных.
+        /// 3) Неоднозначность: если другой инструмент ложится на те же точки с тем же числом маркеров и сравнимой ошибкой
+        ///    (например, видны только общие для двух инструментов угловые маркеры), инструмент не выдаётся - лучше пропуск, чем подмена.
+        /// </summary>
+        Dictionary<int, (Point3d_GL[] part, Matrix<double> M, double rms)> resolve_tools(List<StereoCamera.StereoCand> cands)
+        {
+            var res = new Dictionary<int, (Point3d_GL[] part, Matrix<double> M, double rms)>();
+            var tools = navig_tools.Tools;
+            var empty = new HashSet<int>();
+            var order = new List<(int t, int n, double rms)>();
+            for (int t = 0; t < tools.Count; t++)
+            {
+                int[] ci0;
+                var part0 = tools[t].find_tool_search(cands, empty, empty, tool_min_pts, out ci0);
+                if (part0 == null) continue;
+                double rms0;
+                var M0 = tools[t].FitPoseSubset(part0, out rms0);
+                if (M0 == null || rms0 > tools[t].Err) continue;
+                order.Add((t, part0.Count(p => p.exist), rms0));
+            }
+            order.Sort((a, b) => a.n != b.n ? b.n.CompareTo(a.n) : a.rms.CompareTo(b.rms));
+
+            var used1 = new HashSet<int>();
+            var used2 = new HashSet<int>();
+            foreach (var o in order)
+            {
+                var tool = tools[o.t];
+                int[] ci;
+                var part = tool.find_tool_search(cands, used1, used2, tool_min_pts, out ci);
+                if (part == null) continue;
+                double rms;
+                var M = tool.FitPoseSubset(part, out rms);
+                if (M == null || rms > tool.Err) continue;
+                int n = part.Count(p => p.exist);
+
+                var sub = new List<StereoCamera.StereoCand>();
+                for (int k = 0; k < ci.Length; k++) if (ci[k] >= 0) sub.Add(cands[ci[k]]);
+                bool amb = false;
+                for (int u = 0; u < tools.Count && !amb; u++)
+                {
+                    if (u == o.t) continue;
+                    int[] cu;
+                    var pu = tools[u].find_tool_search(sub, empty, empty, n, out cu);
+                    if (pu == null) continue;
+                    double ru;
+                    var Mu = tools[u].FitPoseSubset(pu, out ru);
+                    if (Mu != null && ru <= tools[u].Err && ru < Math.Max(2 * rms, rms + 0.1)) amb = true;
+                }
+                if (amb)
+                {
+                    if (tool_ambiguous_count++ % 30 == 0)
+                        Console.WriteLine("tool " + tool.Ind + ": видны только маркеры, общие с другим инструментом (" + n + " шт.) - инструмент не выдан");
+                    continue;
+                }
+
+                for (int k = 0; k < ci.Length; k++)
+                    if (ci[k] >= 0) { used1.Add(cands[ci[k]].i); used2.Add(cands[ci[k]].j); }
+                res[o.t] = (part, M, rms);
+            }
+            return res;
+        }
+
         /// <summary>точки каждого инструмента, найденные в последнем кадре (null - не найден)</summary>
         Point3d_GL[][] tools_meas_cur;
         string tools_file = "tools_navig.json";
