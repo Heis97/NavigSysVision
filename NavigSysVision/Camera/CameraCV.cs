@@ -329,6 +329,125 @@ namespace opengl3
             return true;
 
         }
+        /// <summary>
+        /// Проекция центра шара по точкам его края на снимке (пикс, с дисторсией).
+        /// Лучи камеры, касающиеся шара, образуют круговой конус, ось которого проходит через центр шара.
+        /// Точки края переводятся в нормированные координаты (без дисторсии), по ним строится коника x^T C x = 0;
+        /// ось конуса - собственный вектор C с собственным числом другого знака, чем у двух остальных.
+        /// Ось проецируется обратно в пиксели с дисторсией. null - не удалось (мало точек, вырожденная коника).
+        /// </summary>
+        public System.Drawing.PointF? sphere_centre_px(System.Drawing.PointF[] edge_px)
+        {
+            if (edge_px == null || edge_px.Length < 8 || cameramatrix == null || distortmatrix == null) return null;
+            System.Drawing.PointF[] un;
+            using (var src = new VectorOfPointF(edge_px))
+            using (var dst = new VectorOfPointF())
+            {
+                CvInvoke.UndistortPoints(src, dst, cameramatrix, distortmatrix);
+                un = dst.ToArray();
+            }
+            int n = un.Length;
+            // нормировка для устойчивости: центр в 0, средний радиус 1
+            double mx = 0, my = 0;
+            for (int i = 0; i < n; i++) { mx += un[i].X; my += un[i].Y; }
+            mx /= n; my /= n;
+            double s = 0;
+            for (int i = 0; i < n; i++) s += Math.Sqrt((un[i].X - mx) * (un[i].X - mx) + (un[i].Y - my) * (un[i].Y - my));
+            s /= n;
+            if (s <= 0) return null;
+            // коника a x^2 + b xy + c y^2 + d x + e y + f = 0: минимальный собственный вектор матрицы рассеяния
+            var S = new double[6, 6];
+            var row = new double[6];
+            for (int i = 0; i < n; i++)
+            {
+                double x = (un[i].X - mx) / s, y = (un[i].Y - my) / s;
+                row[0] = x * x; row[1] = x * y; row[2] = y * y; row[3] = x; row[4] = y; row[5] = 1;
+                for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) S[a, b] += row[a] * row[b];
+            }
+            double[] w6; double[,] v6;
+            jacobi_eigen(S, out w6, out v6);
+            int kmin = 0;
+            for (int k = 1; k < 6; k++) if (w6[k] < w6[kmin]) kmin = k;
+            double ca = v6[0, kmin], cb = v6[1, kmin], cc = v6[2, kmin], cd = v6[3, kmin], ce = v6[4, kmin], cf = v6[5, kmin];
+            var Cn = new double[3, 3] { { ca, cb / 2, cd / 2 }, { cb / 2, cc, ce / 2 }, { cd / 2, ce / 2, cf } };
+            // назад к нормированным координатам камеры: C = T^T Cn T, T = [[1/s,0,-mx/s],[0,1/s,-my/s],[0,0,1]]
+            var T = new double[3, 3] { { 1 / s, 0, -mx / s }, { 0, 1 / s, -my / s }, { 0, 0, 1 } };
+            var C = new double[3, 3];
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                {
+                    double acc = 0;
+                    for (int k = 0; k < 3; k++) for (int l = 0; l < 3; l++) acc += T[k, i] * Cn[k, l] * T[l, j];
+                    C[i, j] = acc;
+                }
+            double[] w3; double[,] v3;
+            jacobi_eigen(C, out w3, out v3);
+            int pos = 0;
+            for (int k = 0; k < 3; k++) if (w3[k] > 0) pos++;
+            int ka = -1;
+            for (int k = 0; k < 3; k++)
+            {
+                bool p = w3[k] > 0;
+                if ((p && pos == 1) || (!p && pos == 2)) ka = k;
+            }
+            if (ka < 0) return null;
+            double dx = v3[0, ka], dy = v3[1, ka], dz = v3[2, ka];
+            if (dz < 0) { dx = -dx; dy = -dy; dz = -dz; }
+            if (dz < 1e-9) return null;
+            using (var rvec = new Matrix<double>(3, 1))
+            using (var tvec = new Matrix<double>(3, 1))
+            {
+                var obj = new MCvPoint3D32f[] { new MCvPoint3D32f((float)(dx / dz), (float)(dy / dz), 1f) };
+                var px = CvInvoke.ProjectPoints(obj, rvec, tvec, cameramatrix, distortmatrix);
+                if (px == null || px.Length == 0) return null;
+                return px[0];
+            }
+        }
+
+        /// <summary>собственные числа и векторы (по столбцам) симметричной матрицы, метод Якоби</summary>
+        static void jacobi_eigen(double[,] A0, out double[] w, out double[,] V)
+        {
+            int n = A0.GetLength(0);
+            var A = (double[,])A0.Clone();
+            V = new double[n, n];
+            for (int i = 0; i < n; i++) V[i, i] = 1;
+            for (int sweep = 0; sweep < 100; sweep++)
+            {
+                double off = 0;
+                for (int p = 0; p < n; p++) for (int q = p + 1; q < n; q++) off += A[p, q] * A[p, q];
+                if (off < 1e-30) break;
+                for (int p = 0; p < n; p++)
+                    for (int q = p + 1; q < n; q++)
+                    {
+                        if (Math.Abs(A[p, q]) < 1e-300) continue;
+                        double theta = (A[q, q] - A[p, p]) / (2 * A[p, q]);
+                        double t = Math.Sign(theta) / (Math.Abs(theta) + Math.Sqrt(theta * theta + 1));
+                        if (theta == 0) t = 1;
+                        double c = 1 / Math.Sqrt(t * t + 1), sn = t * c;
+                        for (int k = 0; k < n; k++)   // A = A J
+                        {
+                            double akp = A[k, p], akq = A[k, q];
+                            A[k, p] = c * akp - sn * akq;
+                            A[k, q] = sn * akp + c * akq;
+                        }
+                        for (int k = 0; k < n; k++)   // A = J^T A
+                        {
+                            double apk = A[p, k], aqk = A[q, k];
+                            A[p, k] = c * apk - sn * aqk;
+                            A[q, k] = sn * apk + c * aqk;
+                        }
+                        for (int k = 0; k < n; k++)   // V = V J
+                        {
+                            double vkp = V[k, p], vkq = V[k, q];
+                            V[k, p] = c * vkp - sn * vkq;
+                            V[k, q] = sn * vkp + c * vkq;
+                        }
+                    }
+            }
+            w = new double[n];
+            for (int i = 0; i < n; i++) w[i] = A[i, i];
+        }
+
         public Point3d_GL point3DfromCam(PointF _p)
         {
             using var src = new VectorOfPointF(new[] { new System.Drawing.PointF(_p.X, _p.Y) });

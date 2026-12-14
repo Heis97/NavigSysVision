@@ -43,9 +43,28 @@ namespace opengl3
 
         Matrix<double> matrix_frame = null;
 
-        public Matrix<double> FitPose(Point3d_GL[] measured, out double rms)
+        public Matrix<double> FitPose(Point3d_GL[] measured, out double rms) => FitPoints(Local, measured, out rms);
+
+        /// <summary>поза по найденным точкам: measured в порядке Local, exist = false - маркер не найден (нужно не меньше 3 точек)</summary>
+        public Matrix<double>? FitPoseSubset(Point3d_GL[] measured, out double rms)
         {
-            var l = Local; int n = l.Length;
+            rms = -1;
+            var loc = Local;
+            var l = new List<Point3d_GL>();
+            var m = new List<Point3d_GL>();
+            for (int k = 0; k < loc.Length && k < measured.Length; k++)
+            {
+                if (!measured[k].exist) continue;
+                l.Add(loc[k]);
+                m.Add(measured[k]);
+            }
+            if (l.Count < 3) return null;
+            return FitPoints(l.ToArray(), m.ToArray(), out rms);
+        }
+
+        static Matrix<double> FitPoints(Point3d_GL[] l, Point3d_GL[] measured, out double rms)
+        {
+            int n = l.Length;
             var cl = new Point3d_GL(); var cw = new Point3d_GL();
             for (int k = 0; k < n; k++) { cl = cl + l[k]; cw = cw + measured[k]; }
             cl = cl / n; cw = cw / n;
@@ -84,6 +103,87 @@ namespace opengl3
             M[0, 0] * p.x + M[0, 1] * p.y + M[0, 2] * p.z + M[0, 3],
             M[1, 0] * p.x + M[1, 1] * p.y + M[1, 2] * p.z + M[1, 3],
             M[2, 0] * p.x + M[2, 1] * p.y + M[2, 2] * p.z + M[2, 3]);
+        /// <summary>предел числа просмотренных вариантов в find_tool_search (защита от зависания при очень большом числе точек)</summary>
+        public static int search_max_nodes = 200000;
+
+        /// <summary>
+        /// Поиск инструмента перебором: каждому маркеру модели сопоставляется кандидат (пара точек cam1-cam2) или "не виден".
+        /// Точка каждой камеры используется не больше одного раза (used1/used2 - уже занятые другими инструментами),
+        /// расстояния между выбранными кандидатами должны совпадать с расстояниями модели в пределах Err.
+        /// Из допустимых вариантов берётся тот, где видно больше маркеров, при равенстве - с меньшей ошибкой подгонки позы.
+        /// Ложные пары (маркеры на одной эпиполярной линии) не проходят по расстояниям, поэтому выбор однозначный,
+        /// если в модели нет двух одинаковых наборов расстояний.
+        /// </summary>
+        /// <param name="cand_inds">индекс кандидата для каждого маркера модели, -1 - не найден</param>
+        /// <returns>точки в порядке Local (exist = false - маркер не найден) или null, если найдено меньше min_pts</returns>
+        public Point3d_GL[]? find_tool_search(List<StereoCamera.StereoCand> cands, HashSet<int> used1, HashSet<int> used2, int min_pts, out int[] cand_inds)
+        {
+            var loc = Local;
+            int N = loc.Length;
+            cand_inds = new int[N];
+            for (int k = 0; k < N; k++) cand_inds[k] = -1;
+            if (cands == null || cands.Count < min_pts || N < min_pts) return null;
+
+            var DL = new double[N, N];
+            for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) DL[a, b] = (loc[a] - loc[b]).magnitude();
+            int C = cands.Count;
+            var DC = new double[C, C];
+            for (int a = 0; a < C; a++) for (int b = a + 1; b < C; b++) DC[a, b] = DC[b, a] = (cands[a].p - cands[b].p).magnitude();
+
+            var cur = new int[N];
+            var best = new int[N];
+            int best_n = 0;
+            double best_rms = double.MaxValue;
+            int nodes = 0;
+            var u1 = new HashSet<int>(used1);
+            var u2 = new HashSet<int>(used2);
+
+            void rec(int k, int n_set)
+            {
+                if (++nodes > search_max_nodes) return;
+                if (n_set + (N - k) < Math.Max(min_pts, best_n)) return;   // уже не догнать лучший вариант
+                if (k == N)
+                {
+                    var mloc = new List<Point3d_GL>();
+                    var mmeas = new List<Point3d_GL>();
+                    for (int q = 0; q < N; q++) if (cur[q] >= 0) { mloc.Add(loc[q]); mmeas.Add(cands[cur[q]].p); }
+                    double rms;
+                    FitPoints(mloc.ToArray(), mmeas.ToArray(), out rms);
+                    if (n_set > best_n || (n_set == best_n && rms < best_rms))
+                    {
+                        best_n = n_set; best_rms = rms;
+                        Array.Copy(cur, best, N);
+                    }
+                    return;
+                }
+                for (int c = 0; c < C; c++)
+                {
+                    var cd = cands[c];
+                    if (u1.Contains(cd.i) || u2.Contains(cd.j)) continue;
+                    bool ok = true;
+                    for (int q = 0; q < k && ok; q++)
+                        if (cur[q] >= 0 && Math.Abs(DC[c, cur[q]] - DL[k, q]) > Err) ok = false;
+                    if (!ok) continue;
+                    cur[k] = c; u1.Add(cd.i); u2.Add(cd.j);
+                    rec(k + 1, n_set + 1);
+                    u1.Remove(cd.i); u2.Remove(cd.j); cur[k] = -1;
+                }
+                cur[k] = -1;
+                rec(k + 1, n_set);   // маркер k не виден
+            }
+            for (int k = 0; k < N; k++) cur[k] = -1;
+            rec(0, 0);
+
+            if (best_n < min_pts) return null;
+            var res = new Point3d_GL[N];
+            for (int k = 0; k < N; k++)
+            {
+                cand_inds[k] = best[k];
+                res[k] = best[k] >= 0 ? cands[best[k]].p : Point3d_GL.notExistP();
+            }
+            return res;
+        }
+
         public void comp_charachter_dists()
         {
             if (Local == null) return;
@@ -553,6 +653,14 @@ namespace opengl3
             if (key >= 'A' && key <= 'Z') return key + 32;
             return key;
         }
+        /// <summary>true - инструменты ищутся перебором пар точек cam1-cam2 по геометрии инструмента (однозначно и при маркерах
+        /// на одной эпиполярной линии); false - прежний find_tool по 3d-точкам comp_points_3d_not_matched</summary>
+        bool use_tool_search = true;
+        /// <summary>наибольшее расстояние между лучами камер для пары-кандидата, мм</summary>
+        double stereo_max_gap = 1.0;
+        /// <summary>сколько маркеров инструмента должно быть видно, чтобы определить позу (3 - минимум)</summary>
+        int tool_min_pts = 3;
+
         /// <summary>в режиме калибровки 's' сохраняет пару, только если кадры синхронны и шаблон найден хотя бы на одной камере
         /// (кадры с шаблоном на одной камере нужны для калибровки этой камеры по краям; в стереокалибровку они не попадут)</summary>
         bool calib_save_only_found = true;
@@ -821,6 +929,26 @@ namespace opengl3
                             pattern_info[i] = "circles " + FindCircles.last_cents_count + "/" + plen + ", " + FindCircles.last_order_status;
                         }
 
+                        else if (FindCircles.use_marker_finder)
+                        {
+                            // маркеры: top-hat + несколько порогов + эллипс по краю (FindCircles.findMarkers)
+                            float[] mk_r;
+                            System.Drawing.PointF[][] mk_e;
+                            var mk = FindCircles.findMarkers(mats_show[i], out mk_r, out mk_e);
+                            // поправка: проекция центра шара вместо центра эллипса (нужна калибровка камеры)
+                            if (FindCircles.marker_sphere_correction && stereo_cam != null && stereo_cam.cameraCVs != null && i < stereo_cam.cameraCVs.Length)
+                            {
+                                for (int k = 0; k < mk.Length; k++)
+                                {
+                                    var sc = stereo_cam.cameraCVs[i].sphere_centre_px(mk_e[k]);
+                                    if (!sc.HasValue) continue;
+                                    double sh = Math.Sqrt((sc.Value.X - mk[k].X) * (sc.Value.X - mk[k].X) + (sc.Value.Y - mk[k].Y) * (sc.Value.Y - mk[k].Y));
+                                    if (sh < 2.0) mk[k] = sc.Value;   // поправка - доли пикселя; большой сдвиг - сбой подгонки, оставляем центр эллипса
+                                }
+                            }
+                            ps_all_2d[i] = mk;
+                            mats_find[i] = debug ? FindCircles.drawMarkers(mats_show[i], ps_all_2d[i], mk_r) : mats_show[i].Clone();
+                        }
                         else
                         {
                             if (debug)
@@ -861,24 +989,59 @@ namespace opengl3
                 if (!calibr_board)
                 {
                     // кадры не одновременные - точки не триангулируем, инструмент в этом цикле считается не найденным
-                    var ps3d = pair_synced ? stereo_cam.comp_points_3d_not_matched(ps_all_2d[0], ps_all_2d[1]) : null;
+                    Point3d_GL[]? ps3d = null;
+                    List<StereoCamera.StereoCand>? cands = null;
+                    if (pair_synced)
+                    {
+                        if (use_tool_search)
+                        {
+                            // все пары лучей, которые могут быть одним маркером; выбор пар - по геометрии инструмента
+                            cands = stereo_cam.stereo_candidates(ps_all_2d[0], ps_all_2d[1], stereo_max_gap);
+                            ps3d = cands.Select(c => c.p).ToArray();
+                        }
+                        else ps3d = stereo_cam.comp_points_3d_not_matched(ps_all_2d[0], ps_all_2d[1]);
+                    }
                     var msg = new StringBuilder();
                     tools_meas_cur = new Point3d_GL[navig_tools.Tools.Count][];
                     int tool_i = 0;
+                    var used1 = new HashSet<int>();   // точки камер, уже отданные найденным инструментам
+                    var used2 = new HashSet<int>();
 
                     foreach (var tool in navig_tools.Tools)
                     {
-                        var meas = (ps3d != null && ps3d.Length >= 3) ? tool.find_tool(ps3d) : null;
-                        tools_meas_cur[tool_i] = meas;   // точки инструмента в этом кадре (для 'w')
-                        tool_i++;
+                        Point3d_GL[]? meas = null;
                         Matrix<double>? M = null; double rms = -1;
-                        if (meas != null)
+                        if (use_tool_search)
                         {
-                            M = tool.FitPose(meas, out rms);
-                            if (rms > tool.Err) M = null;      // точки сопоставлены неверно — инструмент не принимаем
+                            int[] ci = Array.Empty<int>();
+                            var part = (cands != null && cands.Count >= tool_min_pts) ? tool.find_tool_search(cands, used1, used2, tool_min_pts, out ci) : null;
+                            if (part != null && cands != null)
+                            {
+                                M = tool.FitPoseSubset(part, out rms);
+                                if (M != null && rms <= tool.Err)
+                                {
+                                    for (int k = 0; k < ci.Length; k++)
+                                        if (ci[k] >= 0) { used1.Add(cands[ci[k]].i); used2.Add(cands[ci[k]].j); }
+                                    meas = part.Where(p => p.exist).ToArray();
+                                    // для эталона ('w') нужны все маркеры инструмента
+                                    if (part.All(p => p.exist)) tools_meas_cur[tool_i] = part;
+                                }
+                                else M = null;
+                            }
                         }
+                        else
+                        {
+                            meas = (ps3d != null && ps3d.Length >= 3) ? tool.find_tool(ps3d) : null;
+                            tools_meas_cur[tool_i] = meas;   // точки инструмента в этом кадре (для 'w')
+                            if (meas != null)
+                            {
+                                M = tool.FitPose(meas, out rms);
+                                if (rms > tool.Err) M = null;      // точки сопоставлены неверно — инструмент не принимаем
+                            }
+                        }
+                        tool_i++;
 
-                        if (M != null)
+                        if (M != null && meas != null)
                         {
                             draw_3d_ps(meas, ref mats_find, 255, 0, 0, 2);
                             draw_tool_frame(M, mats_find, tool.Ind);

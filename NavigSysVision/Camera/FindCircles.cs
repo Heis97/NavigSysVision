@@ -1327,6 +1327,336 @@ namespace opengl3
         /// <summary>субпиксельное уточнение центров в findCircles_v3 (false - прежнее поведение: центр масс контура)</summary>
         public static bool subpix_centres = true;
 
+        // ---------- поиск сферических световозвращающих маркеров ----------
+        /// <summary>true - маркеры ищутся findMarkers (top-hat + несколько порогов + эллипс по краю); false - прежний порог 40 в findCircles_v3</summary>
+        public static bool use_marker_finder = true;
+        /// <summary>ядро top-hat, пикс полного кадра: больше диаметра маркера в кадре (сейчас 60-90), но меньше размытых засветок от стекла (~200+)</summary>
+        public static int marker_kernel = 150;
+        public static int marker_downscale = 4;
+        /// <summary>минимальный перепад яркости маркер - фон вокруг (уровни серого после top-hat)</summary>
+        public static double marker_min_contrast = 30;
+        public static double marker_min_area = 60;
+        /// <summary>округлость: fig = 1000*площадь/периметр^2, круг ~80</summary>
+        public static double marker_min_fig = 62;
+        /// <summary>выпуклость: площадь / площадь выпуклой оболочки</summary>
+        public static double marker_min_solidity = 0.92;
+        /// <summary>центр принимается, если по краю подтвердилось не меньше этой доли лучей (остальное - перекрытие, дефект)</summary>
+        public static double marker_min_edge_frac = 0.5;
+        /// <summary>поправка центра шара: центр эллипса на снимке не совпадает с проекцией центра шара (смещение растёт к краю кадра,
+        /// ~0.2 пикс на 700 пикс от центра); применяется в NavigSys через CameraCV.sphere_centre_px</summary>
+        public static bool marker_sphere_correction = true;
+        const int MK_RAYS = 72;
+
+        /// <summary>
+        /// Центры сферических маркеров.
+        /// 1) top-hat: из размытого кадра вычитается фон (морфологическое открытие на уменьшенном кадре) - остаются только яркие пятна меньше ядра;
+        /// 2) для каждого пятна пороги на нескольких уровнях (0.5 плато, 0.5 и 0.7 пика) - маркер, сидящий на засветке, отделяется от неё;
+        ///    отбор по площади, округлости, выпуклости и контрасту с кольцом фона вокруг;
+        /// 3) центр: на 72 лучах ищется переход через середину между фоном и плато, идя СНАРУЖИ внутрь (тёмные пятна и полосы
+        ///    внутри маркера не мешают), по точкам края - эллипс с отбрасыванием выбросов (палец, дефект края).
+        /// </summary>
+        /// <param name="radii">радиусы найденных маркеров, пикс (для отладки/отрисовки)</param>
+        public static System.Drawing.PointF[] findMarkers(Mat mat, out float[] radii)
+        {
+            System.Drawing.PointF[][] edges;
+            return findMarkers(mat, out radii, out edges);
+        }
+
+        /// <param name="edges">точки края каждого маркера (после отбрасывания выбросов), пикс - для поправки центра шара</param>
+        public static System.Drawing.PointF[] findMarkers(Mat mat, out float[] radii, out System.Drawing.PointF[][] edges)
+        {
+            var res = new List<System.Drawing.PointF>();
+            var rads = new List<float>();
+            var edge_list = new List<System.Drawing.PointF[]>();
+            radii = new float[0];
+            edges = new System.Drawing.PointF[0][];
+            if (mat == null || mat.IsEmpty) return res.ToArray();
+
+            var gray = new Mat();
+            if (mat.NumberOfChannels == 3) CvInvoke.CvtColor(mat, gray, ColorConversion.Bgr2Gray);
+            else mat.CopyTo(gray);
+            var b = new Mat();
+            CvInvoke.GaussianBlur(gray, b, new Size(5, 5), 0);
+            gray.Dispose();
+
+            // фон = открытие (сужение, затем расширение) на уменьшенном кадре
+            int ds = Math.Max(1, marker_downscale);
+            var small = new Mat();
+            CvInvoke.Resize(b, small, new Size(Math.Max(1, b.Width / ds), Math.Max(1, b.Height / ds)), 0, 0, Inter.Area);
+            int k = Math.Max(3, marker_kernel / ds) | 1;
+            var bg_small = new Mat();
+            var anchor = new System.Drawing.Point(-1, -1);
+            using (var kernel = new Mat(k, k, DepthType.Cv8U, 1))
+            using (var er = new Mat())
+            {
+                kernel.SetTo(new MCvScalar(1));
+                // постоянная граница (default): 255 для минимума и 0 для максимума - край кадра не влияет
+                CvInvoke.Erode(small, er, kernel, anchor, 1, default, new MCvScalar(255));
+                CvInvoke.Dilate(er, bg_small, kernel, anchor, 1, default, new MCvScalar(0));
+            }
+            small.Dispose();
+            var bg = new Mat();
+            CvInvoke.Resize(bg_small, bg, b.Size, 0, 0, Inter.Linear);
+            bg_small.Dispose();
+            var th = new Mat();
+            CvInvoke.Subtract(b, bg, th);   // top-hat: яркое над фоном, остальное 0
+            b.Dispose();
+            bg.Dispose();
+
+            var thd = th.GetData() as byte[,];
+            if (thd == null) { th.Dispose(); return res.ToArray(); }
+            int H = thd.GetLength(0), W = thd.GetLength(1);
+
+            var bin = new Mat();
+            CvInvoke.Threshold(th, bin, marker_min_contrast / 2, 255, ThresholdType.Binary);
+            var conts = new VectorOfVectorOfPoint();
+            using (var hier = new Mat()) CvInvoke.FindContours(bin, conts, hier, RetrType.External, ChainApproxMethod.ChainApproxNone);
+            bin.Dispose();
+
+            using (var k5 = new Mat(5, 5, DepthType.Cv8U, 1))
+            using (var k7 = new Mat(7, 7, DepthType.Cv8U, 1))
+            using (var k15 = new Mat(15, 15, DepthType.Cv8U, 1))
+            {
+                k5.SetTo(new MCvScalar(1)); k7.SetTo(new MCvScalar(1)); k15.SetTo(new MCvScalar(1));
+                for (int ci = 0; ci < conts.Size; ci++)
+                {
+                    var c = conts[ci];
+                    if (CvInvoke.ContourArea(c) < marker_min_area) continue;
+                    var br = CvInvoke.BoundingRectangle(c);
+                    int m = 20;
+                    int x0 = Math.Max(0, br.X - m), y0 = Math.Max(0, br.Y - m);
+                    int x1 = Math.Min(W, br.Right + m), y1 = Math.Min(H, br.Bottom + m);
+                    var rect = new Rectangle(x0, y0, x1 - x0, y1 - y0);
+                    Mat roi;
+                    using (var sub = new Mat(th, rect)) roi = sub.Clone();
+
+                    // уровни яркости внутри пятна
+                    var vals = new List<byte>();
+                    using (var mask = new Mat(roi.Size, DepthType.Cv8U, 1))
+                    {
+                        mask.SetTo(new MCvScalar(0));
+                        using (var vc = new VectorOfVectorOfPoint(new[] { shift(c.ToArray(), -x0, -y0) }))
+                            CvInvoke.DrawContours(mask, vc, -1, new MCvScalar(255), -1);
+                        collect(roi, mask, vals);
+                    }
+                    if (vals.Count == 0) { roi.Dispose(); continue; }
+                    vals.Sort();
+                    double peak = pct(vals, 99);
+                    if (peak < marker_min_contrast) { roi.Dispose(); continue; }
+                    double[] levels = { 0.5 * pct(vals, 75), 0.5 * peak, 0.7 * peak };
+
+                    foreach (var lv in levels)
+                    {
+                        var rb = new Mat();
+                        CvInvoke.Threshold(roi, rb, lv, 255, ThresholdType.Binary);
+                        var cc = new VectorOfVectorOfPoint();
+                        using (var h2 = new Mat()) CvInvoke.FindContours(rb, cc, h2, RetrType.External, ChainApproxMethod.ChainApproxNone);
+                        rb.Dispose();
+                        for (int j = 0; j < cc.Size; j++)
+                        {
+                            var c2 = cc[j];
+                            double a2 = CvInvoke.ContourArea(c2);
+                            double p2 = CvInvoke.ArcLength(c2, true);
+                            if (a2 < marker_min_area || p2 <= 0) continue;
+                            double fig = 1000 * a2 / (p2 * p2);
+                            if (fig < marker_min_fig) continue;
+                            using (var hull = new VectorOfPoint())
+                            {
+                                CvInvoke.ConvexHull(c2, hull);
+                                double ah = CvInvoke.ContourArea(hull);
+                                if (ah <= 0 || a2 / ah < marker_min_solidity) continue;
+                            }
+                            var M = CvInvoke.Moments(c2);
+                            if (M.M00 <= 0) continue;
+                            double cx = M.M10 / M.M00 + x0, cy = M.M01 / M.M00 + y0;
+                            double r0 = Math.Sqrt(a2 / Math.PI);
+                            bool dup = false;
+                            for (int q = 0; q < res.Count; q++)
+                                if (Math.Sqrt((res[q].X - cx) * (res[q].X - cx) + (res[q].Y - cy) * (res[q].Y - cy)) < Math.Max(r0, rads[q]) * 0.7) { dup = true; break; }
+                            if (dup) continue;
+
+                            // плато (внутри, с отступом от края) и фон (кольцо снаружи)
+                            double plateau, bgl;
+                            using (var m2 = new Mat(roi.Size, DepthType.Cv8U, 1))
+                            using (var inner = new Mat())
+                            using (var d7 = new Mat())
+                            using (var d15 = new Mat())
+                            using (var ring = new Mat())
+                            {
+                                m2.SetTo(new MCvScalar(0));
+                                using (var vc = new VectorOfVectorOfPoint(new[] { c2.ToArray() })) CvInvoke.DrawContours(m2, vc, -1, new MCvScalar(255), -1);
+                                CvInvoke.Erode(m2, inner, k5, anchor, 1, default, new MCvScalar(0));
+                                CvInvoke.Dilate(m2, d7, k7, anchor, 1, default, new MCvScalar(0));
+                                CvInvoke.Dilate(m2, d15, k15, anchor, 1, default, new MCvScalar(0));
+                                CvInvoke.Subtract(d15, d7, ring);
+                                var vi = new List<byte>(); collect(roi, inner, vi);
+                                var vr = new List<byte>(); collect(roi, ring, vr);
+                                if (vi.Count == 0 || vr.Count == 0) continue;
+                                vi.Sort(); vr.Sort();
+                                plateau = pct(vi, 60);
+                                bgl = pct(vr, 50);
+                            }
+                            if (plateau - bgl < marker_min_contrast) continue;
+
+                            double fx, fy, fr;
+                            System.Drawing.PointF[] edge;
+                            if (!marker_edge_fit(thd, cx, cy, r0, 0.5 * (plateau + bgl), out fx, out fy, out fr, out edge)) continue;
+                            res.Add(new System.Drawing.PointF((float)fx, (float)fy));
+                            rads.Add((float)fr);
+                            edge_list.Add(edge);
+                        }
+                        cc.Dispose();
+                    }
+                    roi.Dispose();
+                }
+            }
+            conts.Dispose();
+            th.Dispose();
+            radii = rads.ToArray();
+            edges = edge_list.ToArray();
+            return res.ToArray();
+        }
+
+        public static System.Drawing.PointF[] findMarkers(Mat mat)
+        {
+            float[] r;
+            return findMarkers(mat, out r);
+        }
+
+        /// <summary>отрисовка найденных маркеров поверх кадра (окружность радиуса и крест в центре)</summary>
+        public static Mat drawMarkers(Mat mat, System.Drawing.PointF[] ps, float[] radii)
+        {
+            var im = new Mat();
+            if (mat.NumberOfChannels == 1) CvInvoke.CvtColor(mat, im, ColorConversion.Gray2Bgr);
+            else mat.CopyTo(im);
+            if (ps == null) return im;
+            for (int i = 0; i < ps.Length; i++)
+            {
+                var p = new System.Drawing.Point((int)Math.Round(ps[i].X), (int)Math.Round(ps[i].Y));
+                int r = radii != null && i < radii.Length ? (int)Math.Round(radii[i]) : 10;
+                CvInvoke.Circle(im, p, r, new MCvScalar(0, 255, 0), 1);
+                CvInvoke.Line(im, new System.Drawing.Point(p.X - 6, p.Y), new System.Drawing.Point(p.X + 6, p.Y), new MCvScalar(0, 0, 255), 1);
+                CvInvoke.Line(im, new System.Drawing.Point(p.X, p.Y - 6), new System.Drawing.Point(p.X, p.Y + 6), new MCvScalar(0, 0, 255), 1);
+            }
+            return im;
+        }
+
+        static System.Drawing.Point[] shift(System.Drawing.Point[] ps, int dx, int dy)
+        {
+            var r = new System.Drawing.Point[ps.Length];
+            for (int i = 0; i < ps.Length; i++) r[i] = new System.Drawing.Point(ps[i].X + dx, ps[i].Y + dy);
+            return r;
+        }
+
+        /// <summary>значения roi под маской (mask != 0)</summary>
+        static void collect(Mat roi, Mat mask, List<byte> dst)
+        {
+            var r = roi.GetData() as byte[,];
+            var mk = mask.GetData() as byte[,];
+            if (r == null || mk == null) return;
+            int h = r.GetLength(0), w = r.GetLength(1);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (mk[y, x] != 0) dst.Add(r[y, x]);
+        }
+
+        /// <summary>процентиль отсортированного списка</summary>
+        static double pct(List<byte> sorted, double p)
+        {
+            if (sorted.Count == 0) return 0;
+            int i = (int)Math.Round((sorted.Count - 1) * p / 100.0);
+            return sorted[Math.Max(0, Math.Min(sorted.Count - 1, i))];
+        }
+
+        static double sample_bl(byte[,] g, double x, double y)
+        {
+            int h = g.GetLength(0), w = g.GetLength(1);
+            if (x < 0) x = 0; if (y < 0) y = 0;
+            if (x > w - 1.001) x = w - 1.001; if (y > h - 1.001) y = h - 1.001;
+            int x0 = (int)x, y0 = (int)y;
+            double fx = x - x0, fy = y - y0;
+            return (g[y0, x0] * (1 - fx) + g[y0, x0 + 1] * fx) * (1 - fy) + (g[y0 + 1, x0] * (1 - fx) + g[y0 + 1, x0 + 1] * fx) * fy;
+        }
+
+        /// <summary>
+        /// Край маркера на лучах (переход через level снаружи внутрь) и эллипс по точкам края с отбрасыванием выбросов.
+        /// false - край подтвердился меньше чем на marker_min_edge_frac лучей.
+        /// </summary>
+        static bool marker_edge_fit(byte[,] g, double cx, double cy, double r0, double level, out double ox, out double oy, out double orad, out System.Drawing.PointF[] edge)
+        {
+            ox = cx; oy = cy; orad = r0;
+            edge = null;
+            var ex = new List<double>();
+            var ey = new List<double>();
+            bool ok = false;
+            for (int it = 0; it < 4; it++)
+            {
+                ex.Clear(); ey.Clear();
+                for (int i = 0; i < MK_RAYS; i++)
+                {
+                    double ca = Math.Cos(2 * Math.PI * i / MK_RAYS), sa = Math.Sin(2 * Math.PI * i / MK_RAYS);
+                    double t_out = r0 + 6, t_in = Math.Max(0.5, r0 - 8);
+                    double prev_t = t_out, prev_v = sample_bl(g, cx + ca * t_out, cy + sa * t_out);
+                    if (prev_v >= level) continue;   // снаружи уже ярко - соседний маркер или засветка
+                    for (double t = t_out - 0.25; t >= t_in; t -= 0.25)
+                    {
+                        double v = sample_bl(g, cx + ca * t, cy + sa * t);
+                        if (v >= level)
+                        {
+                            double f = (level - prev_v) / (v - prev_v + 1e-9);
+                            double tt = prev_t + (t - prev_t) * f;
+                            ex.Add(cx + ca * tt);
+                            ey.Add(cy + sa * tt);
+                            break;
+                        }
+                        prev_t = t; prev_v = v;
+                    }
+                }
+                if (ex.Count < marker_min_edge_frac * MK_RAYS) return false;
+
+                var sel = new bool[ex.Count];
+                for (int i = 0; i < sel.Length; i++) sel[i] = true;
+                double ecx = 0, ecy = 0, A = 0, B = 0;
+                int n_sel = ex.Count;
+                for (int rep = 0; rep < 4; rep++)
+                {
+                    if (n_sel < 12) return false;
+                    var pts = new System.Drawing.PointF[n_sel];
+                    int q = 0;
+                    for (int i = 0; i < ex.Count; i++) if (sel[i]) pts[q++] = new System.Drawing.PointF((float)ex[i], (float)ey[i]);
+                    RotatedRect e;
+                    using (var vp = new VectorOfPointF(pts)) e = CvInvoke.FitEllipse(vp);
+                    ecx = e.Center.X; ecy = e.Center.Y; A = e.Size.Width; B = e.Size.Height;
+                    if (A <= 0 || B <= 0) return false;
+                    double phi = e.Angle * Math.PI / 180, cp = Math.Cos(phi), sp = Math.Sin(phi);
+                    var dev = new double[ex.Count];
+                    var dsel = new List<double>();
+                    for (int i = 0; i < ex.Count; i++)
+                    {
+                        double dx = ex[i] - ecx, dy = ey[i] - ecy;
+                        double u = (dx * cp + dy * sp) / (A / 2), v = (-dx * sp + dy * cp) / (B / 2);
+                        dev[i] = Math.Abs(Math.Sqrt(u * u + v * v) - 1) * (A + B) / 4;
+                        if (sel[i]) dsel.Add(dev[i]);
+                    }
+                    dsel.Sort();
+                    double lim = Math.Max(0.5, 3 * dsel[dsel.Count / 2]);
+                    n_sel = 0;
+                    for (int i = 0; i < ex.Count; i++) { sel[i] = dev[i] < lim; if (sel[i]) n_sel++; }
+                }
+                if (n_sel < marker_min_edge_frac * MK_RAYS) return false;   // слишком много края закрыто или искажено
+                var eg = new System.Drawing.PointF[n_sel];
+                int qe = 0;
+                for (int i = 0; i < ex.Count; i++) if (sel[i]) eg[qe++] = new System.Drawing.PointF((float)ex[i], (float)ey[i]);
+                edge = eg;
+                double moved = Math.Sqrt((ecx - cx) * (ecx - cx) + (ecy - cy) * (ecy - cy));
+                cx = ecx; cy = ecy; r0 = (A + B) / 4;
+                ok = true;
+                if (moved < 0.01) break;
+            }
+            ox = cx; oy = cy; orad = r0;
+            return ok;
+        }
+
         // ---------- black-hat для поиска тёмных кругов шаблона ----------
         /// <summary>true - круги шаблона ищутся через black-hat (устойчиво к неравномерной подсветке и бликам); false - прежний адаптивный порог</summary>
         public static bool use_blackhat = true;

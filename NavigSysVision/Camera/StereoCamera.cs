@@ -111,6 +111,58 @@ namespace opengl3
             return ps_comp;
         }
 
+        /// <summary>кандидат в 3d-точку: точка i камеры 1 и точка j камеры 2, лучи которых сближаются на gap мм; p - середина сближения</summary>
+        public struct StereoCand
+        {
+            public int i, j;
+            public Point3d_GL p;
+            public double gap;
+        }
+
+        /// <summary>
+        /// Все пары лучей cam1-cam2, сближающихся меньше чем на max_gap (мм) перед обеими камерами, в системе камеры 1.
+        /// Соответствия здесь не выбираются: если маркеры лежат на одной эпиполярной линии, сюда попадают и ложные пары -
+        /// их отсекает поиск по геометрии инструмента (ToolDef.find_tool_search).
+        /// </summary>
+        public List<StereoCand> stereo_candidates(System.Drawing.PointF[] ps1, System.Drawing.PointF[] ps2, double max_gap)
+        {
+            var res = new List<StereoCand>();
+            if (ps1 == null || ps2 == null || ps1.Length == 0 || ps2.Length == 0 || cameraCVs.Length < 2 || R == null) return res;
+            var q1 = PointF.toPointF(ps1);
+            var q2 = PointF.toPointF(ps2);
+            var o1 = new Point3d_GL(0, 0, 0);
+            var o2 = R * new Point3d_GL(0, 0, 0);
+            var d1 = new Point3d_GL[q1.Length];
+            var d2 = new Point3d_GL[q2.Length];
+            for (int i = 0; i < q1.Length; i++) d1[i] = cameraCVs[0].point3DfromCam(q1[i]) - o1;
+            for (int j = 0; j < q2.Length; j++) d2[j] = (R * cameraCVs[1].point3DfromCam(q2[j])) - o2;
+            double wx = o1.x - o2.x, wy = o1.y - o2.y, wz = o1.z - o2.z;
+            for (int i = 0; i < d1.Length; i++)
+            {
+                var a = d1[i];
+                for (int j = 0; j < d2.Length; j++)
+                {
+                    var b = d2[j];
+                    double aa = a.x * a.x + a.y * a.y + a.z * a.z;
+                    double bb = b.x * b.x + b.y * b.y + b.z * b.z;
+                    double ab = a.x * b.x + a.y * b.y + a.z * b.z;
+                    double ad = a.x * wx + a.y * wy + a.z * wz;
+                    double bd = b.x * wx + b.y * wy + b.z * wz;
+                    double den = aa * bb - ab * ab;
+                    if (den < 1e-12) continue;
+                    double s = (ab * bd - bb * ad) / den;
+                    double t = (aa * bd - ab * ad) / den;
+                    if (s <= 0 || t <= 0) continue;   // точка позади камеры
+                    double px = o1.x + s * a.x, py = o1.y + s * a.y, pz = o1.z + s * a.z;
+                    double qx = o2.x + t * b.x, qy = o2.y + t * b.y, qz = o2.z + t * b.z;
+                    double gap = Math.Sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy) + (pz - qz) * (pz - qz));
+                    if (gap >= max_gap) continue;
+                    res.Add(new StereoCand { i = i, j = j, gap = gap, p = new Point3d_GL((px + qx) / 2, (py + qy) / 2, (pz + qz) / 2) });
+                }
+            }
+            return res;
+        }
+
         public Point3d_GL[] comp_points_3d_not_matched(System.Drawing.PointF[] ps1, System.Drawing.PointF[] ps2)
         {
             if (ps1 == null || ps2 == null) return null;
