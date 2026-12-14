@@ -553,7 +553,8 @@ namespace opengl3
             if (key >= 'A' && key <= 'Z') return key + 32;
             return key;
         }
-        /// <summary>в режиме калибровки 's' сохраняет пару, только если шаблон найден на обеих камерах и кадры синхронны</summary>
+        /// <summary>в режиме калибровки 's' сохраняет пару, только если кадры синхронны и шаблон найден хотя бы на одной камере
+        /// (кадры с шаблоном на одной камере нужны для калибровки этой камеры по краям; в стереокалибровку они не попадут)</summary>
         bool calib_save_only_found = true;
 
         /// <summary>рамка и надпись поверх кадра в режиме калибровки: зелёная - шаблон найден, жёлтая - найден, но кадры не синхронны, красная - не найден</summary>
@@ -580,13 +581,25 @@ namespace opengl3
         }
         void calib_cam()
         {
+            Console.WriteLine("калибровка: поиск кругов " + (FindCircles.use_blackhat ? "black-hat" : "адаптивный порог")
+                + ", упорядочивание " + (FindCircles.order_by_homography && FindCircles.order_hom_first ? "гомография" : "orderPoints"));
             var frms_1 = FrameLoader.loadImages_diff(@"cam1\cal141226_1", FrameType.Pattern, PatternType.Mesh);//
-            var cam1 = new CameraCV(frms_1, chess_size, markSize, null);
-            cam1.save_camera("cam1_cal141226_1a.txt");
+            if (frms_1 == null) Console.WriteLine("cam1: нет кадров в cam1\\cal141226_1");
+            else
+            {
+                Console.WriteLine("cam1: кадров " + frms_1.Length);
+                var cam1 = new CameraCV(frms_1, chess_size, markSize, null);
+                cam1.save_camera("cam1_cal141226_1a.txt");
+            }
 
             var frms_2 = FrameLoader.loadImages_diff(@"cam2\cal141226_1", FrameType.Pattern, PatternType.Mesh);//
-            var cam2 = new CameraCV(frms_1, chess_size, markSize, null);
-            cam2.save_camera("cam2_cal141226_1a.txt");
+            if (frms_2 == null) Console.WriteLine("cam2: нет кадров в cam2\\cal141226_1");
+            else
+            {
+                Console.WriteLine("cam2: кадров " + frms_2.Length);
+                var cam2 = new CameraCV(frms_2, chess_size, markSize, null);   // было frms_1 - cam2 калибровалась по кадрам cam1
+                cam2.save_camera("cam2_cal141226_1a.txt");
+            }
         }
         private void con_navig_sys()
         {
@@ -721,6 +734,20 @@ namespace opengl3
                 mats_fon[i] = new Mat();
             }
             load_fon(mats_fon);
+
+            // нумерация сохраняемых пар продолжается после уже сохранённых, чтобы перезапуск не перезаписывал кадры
+            // (стереокалибровка сопоставляет кадры cam1 и cam2 по порядку, перезапись одной папки сбила бы пары)
+            foreach (var cam in new[] { "cam1", "cam2" })
+            {
+                var dir = Path.Combine(cam, cur_save_fold);
+                if (!Directory.Exists(dir)) continue;
+                foreach (var f in Directory.GetFiles(dir, "*.png"))
+                {
+                    int num;
+                    if (int.TryParse(Path.GetFileNameWithoutExtension(f), out num) && num + 1 > glob_im_coubter) glob_im_coubter = num + 1;
+                }
+            }
+            if (glob_im_coubter > 0) Console.WriteLine("в " + cur_save_fold + " уже есть кадры, нумерация продолжается с " + glob_im_coubter);
 
             // накопление кадров для снятия фона (клавиша 'f')
             bool fon_active = false;
@@ -961,18 +988,19 @@ namespace opengl3
                 if (key == 's')
                 {
                     Console.WriteLine("s_pressed");
-                    bool all_found = pattern_found.All(f => f);
-                    if (calibr_board && calib_save_only_found && !(pair_synced && all_found))
+                    bool any_found = pattern_found.Any(f => f);
+                    if (calibr_board && calib_save_only_found && !(pair_synced && any_found))
                     {
                         var why = new StringBuilder("пара не сохранена:");
-                        for (int i = 0; i < cams_num; i++) if (!pattern_found[i]) why.Append(" шаблон не найден на cam" + (i + 1) + ";");
+                        if (!any_found) why.Append(" шаблон не найден ни на одной камере;");
                         if (!pair_synced) why.Append(" кадры камер не синхронны;");
                         Console.WriteLine(why.ToString());
                     }
                     else if (save_frames_n <= 1)
                     {
                         UtilOpenCV.saveImage(mats[0], mats[1], glob_im_coubter.ToString(), cur_save_fold);
-                        Console.WriteLine("сохранена пара " + glob_im_coubter + " в " + cur_save_fold);
+                        Console.WriteLine("сохранена пара " + glob_im_coubter + " в " + cur_save_fold
+                            + (calibr_board ? (pattern_found.All(f => f) ? " (шаблон на обеих камерах - пойдёт и в стерео)" : " (шаблон только на одной камере - только для её калибровки)") : ""));
                         glob_im_coubter++;
                     }
                     else if (!burst_active)

@@ -16,7 +16,7 @@ using Accord.Statistics.Distributions.Univariate;
 namespace opengl3
 {
     //public class Pa
-   public enum PatternType { Chess,Mesh};
+    public enum PatternType { Chess, Mesh };
     public class CameraCV
     {
         public Matrix<double> cameramatrix;
@@ -55,11 +55,11 @@ namespace opengl3
             cur_r = new Mat();
             matrixCS = new Matrix<double>(4, 4);
             matrixSC = new Matrix<double>(4, 4);
-            cameramatrix_inv = invMatrix(cameramatrix); 
+            cameramatrix_inv = invMatrix(cameramatrix);
             mapx = new Mat();
             mapy = new Mat();
             newRoI = new Rectangle();
-            if(cameramatrix == null) { return; }
+            if (cameramatrix == null) { return; }
             var matr = CvInvoke.GetOptimalNewCameraMatrix(cameramatrix, distortmatrix, image_size, 1, image_size, ref newRoI);
             /* prin.t(cameramatrix);
              Console.WriteLine("optim");
@@ -74,7 +74,7 @@ namespace opengl3
 
 
             im_centr = new PointF((float)cameramatrix_opt[0, 2], (float)cameramatrix_opt[1, 2]);
-            CvInvoke.InitUndistortRectifyMap(cameramatrix_opt, distortmatrix, null, matr, image_size, DepthType.Cv32F,1, mapx, mapy);//_opt
+            CvInvoke.InitUndistortRectifyMap(cameramatrix_opt, distortmatrix, null, matr, image_size, DepthType.Cv32F, 1, mapx, mapy);//_opt
 
             pos = new float[3] { 0, 0, 0 };
         }
@@ -84,7 +84,7 @@ namespace opengl3
             distortmatrix = _distortmatrix;
             image_size = im_size;
             pattern_size = new Size(6, 7);
-            
+
             init_vars();
         }
         public CameraCV(Frame[] _frames, Size _size, float markSize, MCvPoint3D32f[][] obp_inp)
@@ -95,7 +95,7 @@ namespace opengl3
             init_vars();
         }
 
-        
+
 
         void setPos()
         {
@@ -140,16 +140,16 @@ namespace opengl3
         }
         public float[] compPos(MCvPoint3D32f[] points3D, System.Drawing.PointF[] points2D)
         {
-            
-           // prin.t(points3D);
-           // prin.t(points2D);
-           //var distort = new Matrix<double>(new double[,] { { 0, 0, 0, 0, 0 } });
+
+            // prin.t(points3D);
+            // prin.t(points2D);
+            //var distort = new Matrix<double>(new double[,] { { 0, 0, 0, 0, 0 } });
             CvInvoke.SolvePnP(points3D, points2D, cameramatrix, distortmatrix, cur_r, cur_t);//_opt
 
             var matrs = assemblMatrix(cur_r, cur_t);
             matrixCS = matrs[0];
             matrixSC = matrs[1];
-            
+
             /*prin.t(matrixCS);
             prin.t(matrixSC);
             var data_mx = new double[4, 4]
@@ -240,10 +240,10 @@ namespace opengl3
             return Math.Sqrt(s / pr.Length);
         }
 
-        public bool compPos(Mat _mat, PatternType patternType,Size pattern_size,float mark = -1,bool centr = false)
+        public bool compPos(Mat _mat, PatternType patternType, Size pattern_size, float mark = -1, bool centr = false)
         {
             var mat = _mat.Clone();
-            
+
             Size size_patt = pattern_size;
             float markSize = this.mark_size;
             if (mark > 0)
@@ -272,7 +272,7 @@ namespace opengl3
                     new MCvPoint3D32f(-x/2,-y/2,0)
                 };
             }
-            else 
+            else
             {
                 /*points3d = new MCvPoint3D32f[]
                 {
@@ -299,7 +299,7 @@ namespace opengl3
             var cornF = new System.Drawing.PointF[len];
             //CvInvoke.Imshow("mat", mat);
             //CvInvoke.WaitKey(200);
-            var matDraw = FindCircles.findCircles_v3(mat,ref cornF, size_patt);
+            var matDraw = FindCircles.findCircles_v3(mat, ref cornF, size_patt);
             if (matDraw == null)
             {
                 return false;
@@ -327,7 +327,7 @@ namespace opengl3
 
             GC.Collect();
             return true;
-            
+
         }
         public Point3d_GL point3DfromCam(PointF _p)
         {
@@ -356,10 +356,10 @@ namespace opengl3
 
         public PointF point2DfromCam(Point3d_GL _p)//_opt
         {
-            if(_p.z==0) return new PointF(0,0);
+            if (_p.z == 0) return new PointF(0, 0);
             var p_priv = _p / _p.z;
             var p = (cameramatrix_opt * p_priv);
-            return new PointF(p.x,p.y);
+            return new PointF(p.x, p.y);
         }
         public Mat undist(Mat mat)
         {
@@ -379,7 +379,7 @@ namespace opengl3
         }
         void calibrateCam(Frame[] frames, Size size, float markSize, MCvPoint3D32f[][] obp_inp)
         {
-            if (frames== null) { return; }
+            if (frames == null) { return; }
             if (frames.Length == 0) { return; }
 
             this.frames = frames;
@@ -408,7 +408,7 @@ namespace opengl3
             int i_c = 0;
             foreach (var frame in frames)
             {
-                if(i_c%1==0)
+                if (i_c % 1 == 0)
                 {
                     var corn2 = findPoints(frame, size);
                     //prin.t(corn2);
@@ -457,7 +457,7 @@ namespace opengl3
 
             Console.WriteLine("err: " + err);
             Console.WriteLine("t,r_len: " + tvecs.Length + " " + rvecs.Length);
-            
+
 
             this.tvecs = tvecs;
             this.rvecs = rvecs;
@@ -466,18 +466,18 @@ namespace opengl3
                 //prin.t(v);
             }
 
-            
+
 
             //computeDistortionMaps(ref mapx, ref mapy, _cameramatrix, _distortmatrix, frames[0].im.Size);
-            
+
             //var und_pic = new Mat();
             //CvInvoke.Remap(frames[0].im, und_pic, mapx, mapy, Inter.Linear);
             //_cameramatrix[0, 0] *= 2.25;
             //_cameramatrix[1, 1] *= 2.25;
             cameramatrix = _cameramatrix;
-            
+
             distortmatrix = _distortmatrix;
-            
+
             var objpsn = new MCvPoint3D32f[0][];
             var cornersn = new System.Drawing.PointF[0][];
             //normalyseData(this.objps, this.corners, 640, 10, out objpsn, out cornersn);
@@ -491,16 +491,16 @@ namespace opengl3
 
         static System.Drawing.PointF[] makeNoise(System.Drawing.PointF[] ps, float ampl)
         {
-            for(int i = 0; i < ps.Length; i++)
+            for (int i = 0; i < ps.Length; i++)
             {
-                ps[i].X +=(float) NormalDistribution.Random(0, ampl);
+                ps[i].X += (float)NormalDistribution.Random(0, ampl);
                 ps[i].Y += (float)NormalDistribution.Random(0, ampl);
             }
-            
+
 
             return ps;
         }
-        public  static System.Drawing.PointF[] findPoints(Mat mat, Size size_patt)
+        public static System.Drawing.PointF[] findPoints(Mat mat, Size size_patt)
         {
             var gray = mat.ToImage<Gray, byte>();
             var corn = new VectorOfPointF();
@@ -509,7 +509,7 @@ namespace opengl3
             {
                 CvInvoke.CornerSubPix(gray, corn, new Size(5, 5), new Size(-1, -1), new MCvTermCriteria(30, 0.001));
                 CvInvoke.DrawChessboardCorners(mat, size_patt, corn, ret);
-              //  CvInvoke.Imshow("asda", mat);
+                //  CvInvoke.Imshow("asda", mat);
                 //CvInvoke.WaitKey();
                 var corn2 = corn.ToArray();
                 return corn2;
@@ -540,11 +540,11 @@ namespace opengl3
         {
             var gray = mat.ToImage<Gray, byte>();
             var corn = new VectorOfPointF();
-            if(mat.IsEmpty) return mat;
-            var ret = CvInvoke.FindChessboardCorners(gray, size_patt, corn,CalibCbType.AdaptiveThresh);
+            if (mat.IsEmpty) return mat;
+            var ret = CvInvoke.FindChessboardCorners(gray, size_patt, corn, CalibCbType.AdaptiveThresh);
             if (ret == true)
             {
-               // ret = CvInvoke.FindChessboardCorners(gray, size_patt, corn, CalibCbType.AdaptiveThresh);
+                // ret = CvInvoke.FindChessboardCorners(gray, size_patt, corn, CalibCbType.AdaptiveThresh);
                 CvInvoke.CornerSubPix(gray, corn, new Size(5, 5), new Size(-1, -1), new MCvTermCriteria(30, 0.001));
                 CvInvoke.DrawChessboardCorners(mat, size_patt, corn, ret);
                 //var corn2 = corn.ToArray();
@@ -553,7 +553,7 @@ namespace opengl3
         }
         public static System.Drawing.PointF[] findPoints(Frame frame, Size size_patt)
         {
-            
+
             if (frame.frameType == FrameType.MarkBoard)
             {
                 return findPoints(frame.im, size_patt);
@@ -562,27 +562,33 @@ namespace opengl3
             {
                 var len = size_patt.Width * size_patt.Height;
                 var cornF = new System.Drawing.PointF[len];
-                var f_c = FindCircles.findCircles_v3(frame.im,ref cornF, size_patt);
-                
-                if(f_c != null)
+                var f_c = FindCircles.findCircles_v3(frame.im, ref cornF, size_patt);
+
+                if (f_c != null)
                 {
-                   // CvInvoke.Imshow("asda", f_c);
-                   // CvInvoke.WaitKey();
+                    // CvInvoke.Imshow("asda", f_c);
+                    // CvInvoke.WaitKey();
                 }
-               // cornF = PointF.addNoise(cornF, 1.0f);
+                // cornF = PointF.addNoise(cornF, 1.0f);
                 //mat = null;
                 //Console.WriteLine(" cornF");
                 //prin.t(cornF);
                 //Console.WriteLine(" corn2");
                 if (f_c == null)
                     return null;
-                
-                if (cornF == null)          
-                    return null;            
+
+                if (cornF == null)
+                    return null;
                 if (cornF.Length != len)
                     return null;
-                else
-                    return cornF;
+                // шаблон не упорядочен: findCircles_v3 оставляет массив нулей - такой кадр в калибровку не берём
+                if (cornF[0].IsEmpty && cornF[len - 1].IsEmpty)
+                {
+                    Console.WriteLine(frame.name + ": шаблон не найден (кругов " + FindCircles.last_cents_count + "/" + len + ", " + FindCircles.last_order_status + ")");
+                    return null;
+                }
+                Console.WriteLine(frame.name + ": шаблон найден (" + FindCircles.last_order_status + ")");
+                return cornF;
             }
             else
             {
@@ -594,7 +600,7 @@ namespace opengl3
         public static Mat findPoints_circle(Mat mat, Size size_patt)
         {
 
-           
+
             var len = size_patt.Width * size_patt.Height;
             var cornF = new System.Drawing.PointF[len];
             Console.WriteLine("size " + size_patt.Width + " " + size_patt.Height);
@@ -752,7 +758,7 @@ namespace opengl3
              cameramatrix_inv = invMatrix(cameramatrix);
              distortmatrix = _distortmatrix;*/
 
-            Fisheye.InitUndistortRectifyMap(_cameramatrix, _distortmatrix, matrR, matrP, frames[0].im.Size, DepthType.Cv32F,1, mapx, mapy);
+            Fisheye.InitUndistortRectifyMap(_cameramatrix, _distortmatrix, matrR, matrP, frames[0].im.Size, DepthType.Cv32F, 1, mapx, mapy);
             //prin.t(mapx);
             prin.t(" matrR:");
             prin.t(matrR);

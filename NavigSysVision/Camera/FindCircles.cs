@@ -1390,6 +1390,8 @@ namespace opengl3
         }
         /// <summary>если orderPoints не упорядочил сетку - упорядочить через гомографию (orderPoints_hom)</summary>
         public static bool order_by_homography = true;
+        /// <summary>true - сначала orderPoints_hom, прежний orderPoints только если он не справился; false - наоборот</summary>
+        public static bool order_hom_first = true;
         /// <summary>число кругов, найденных последним вызовом findCircles_v3 в этом потоке (для вывода на экран)</summary>
         [ThreadStatic] public static int last_cents_count;
         /// <summary>как упорядочена сетка последним вызовом findCircles_v3 в этом потоке: lines, homography, order failed, no circles</summary>
@@ -1683,16 +1685,28 @@ namespace opengl3
                 corn = new System.Drawing.PointF[pattern_size.Width * pattern_size.Height];
                 UtilOpenCV.drawTours(im_tr, PointF.toPoint(cents), 255, 0, 0, 2);
                 System.Drawing.PointF[] ps_ord = null;
-                try { ps_ord = orderPoints(cents, pattern_size); }
-                catch (Exception ex) { Console.WriteLine("orderPoints: " + ex.Message); }
-                last_order_status = (ps_ord != null && ps_ord.Length == corn.Length) ? "lines" : "";
-                if (last_order_status == "" && order_by_homography)
+                last_order_status = "order failed";
+                // сначала упорядочивание через гомографию (устойчиво к перспективе и дисторсии), прежний orderPoints - запасной;
+                // порядок точек у обоих одинаковый
+                if (order_by_homography && order_hom_first)
                 {
-                    // запасной способ: при сильной перспективе или дисторсии orderPoints не собирает ряды
                     ps_ord = orderPoints_hom(cents, pattern_size);
-                    last_order_status = (ps_ord != null && ps_ord.Length == corn.Length) ? "homography" : "order failed";
+                    if (ps_ord != null && ps_ord.Length == corn.Length) last_order_status = "homography";
+                    else ps_ord = null;
                 }
-                else if (last_order_status == "") last_order_status = "order failed";
+                if (ps_ord == null)
+                {
+                    try { ps_ord = orderPoints(cents, pattern_size); }
+                    catch (Exception ex) { Console.WriteLine("orderPoints: " + ex.Message); ps_ord = null; }
+                    if (ps_ord != null && ps_ord.Length == corn.Length) last_order_status = "lines";
+                    else ps_ord = null;
+                }
+                if (ps_ord == null && order_by_homography && !order_hom_first)
+                {
+                    ps_ord = orderPoints_hom(cents, pattern_size);
+                    if (ps_ord != null && ps_ord.Length == corn.Length) last_order_status = "homography";
+                    else ps_ord = null;
+                }
                 if (ps_ord != null && ps_ord.Length == corn.Length)
                 {
                     corn = new System.Drawing.PointF[ps_ord.Length];
