@@ -615,7 +615,7 @@ namespace opengl3
             server_thread1.Start();
 
         }
-        string cur_save_fold = "cal141226_1";
+        string cur_save_fold = "cal141226_2";
         int glob_im_coubter = 0;
 
         // ---------- вычитание фона ----------
