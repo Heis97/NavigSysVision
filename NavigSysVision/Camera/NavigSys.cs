@@ -278,7 +278,7 @@ namespace opengl3
             capture.Set(CapProp.FrameWidth, cameraSize.Width);
             capture.Set(CapProp.FrameHeight, cameraSize.Height);
             capture.Set(CapProp.Backlight, 2);
-            capture.Set(CapProp.Exposure, -8);
+            capture.Set(CapProp.Exposure, -5);
 
            // capture.Set(CapProp.AutoExposure, 0);
            // capture.Set(CapProp.Sharpness, 1000);   // экспозиция 1000 мкс
