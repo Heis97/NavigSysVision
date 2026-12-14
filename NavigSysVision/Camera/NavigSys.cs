@@ -237,9 +237,9 @@ namespace opengl3
             navig_tools.Save("tools_navig.json");
             for (int i = 0; i < mat_global.Length; i++) mat_global[i] = new Mat();
             init_ring();
-            var conf1 = "cam1_cal281126_1a.txt";
-            var conf2 = "cam2_cal281126_1a.txt";
-            var stereo_cal_1 = "cam_cal281126_1";
+            var conf1 = "cam1_cal141226_2a.txt";
+            var conf2 = "cam2_cal141226_2a.txt";
+            var stereo_cal_1 = "cal141226_2";
             // готовый результат стереокалибровки: если файл есть, калибровка при запуске не выполняется
             var stereo_file = "stereo_" + stereo_cal_1 + ".txt";
 
@@ -282,7 +282,7 @@ namespace opengl3
 
             // capture.Set(CapProp.AutoExposure, 0);
             // capture.Set(CapProp.Sharpness, 1000);   // экспозиция 1000 мкс
-            capture.Set(CapProp.Gain, 20);
+            capture.Set(CapProp.Gain, 0);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));
             //capture.Set(CapProp.Fps, 30);
             cameraSize.Width = (int)capture.Get(CapProp.FrameWidth);
@@ -583,28 +583,28 @@ namespace opengl3
         {
             Console.WriteLine("калибровка: поиск кругов " + (FindCircles.use_blackhat ? "black-hat" : "адаптивный порог")
                 + ", упорядочивание " + (FindCircles.order_by_homography && FindCircles.order_hom_first ? "гомография" : "orderPoints"));
-            var frms_1 = FrameLoader.loadImages_diff(@"cam1\cal141226_1", FrameType.Pattern, PatternType.Mesh);//
+            var frms_1 = FrameLoader.loadImages_diff(@"cam1\cal141226_2", FrameType.Pattern, PatternType.Mesh);//
             if (frms_1 == null) Console.WriteLine("cam1: нет кадров в cam1\\cal141226_1");
             else
             {
                 Console.WriteLine("cam1: кадров " + frms_1.Length);
                 var cam1 = new CameraCV(frms_1, chess_size, markSize, null);
-                cam1.save_camera("cam1_cal141226_1a.txt");
+                cam1.save_camera("cam1_cal141226_2a.txt");
             }
 
-            var frms_2 = FrameLoader.loadImages_diff(@"cam2\cal141226_1", FrameType.Pattern, PatternType.Mesh);//
+            var frms_2 = FrameLoader.loadImages_diff(@"cam2\cal141226_2", FrameType.Pattern, PatternType.Mesh);//
             if (frms_2 == null) Console.WriteLine("cam2: нет кадров в cam2\\cal141226_1");
             else
             {
                 Console.WriteLine("cam2: кадров " + frms_2.Length);
                 var cam2 = new CameraCV(frms_2, chess_size, markSize, null);   // было frms_1 - cam2 калибровалась по кадрам cam1
-                cam2.save_camera("cam2_cal141226_1a.txt");
+                cam2.save_camera("cam2_cal141226_2a.txt");
             }
         }
         private void con_navig_sys()
         {
 
-            calib_cam();
+            //calib_cam();
 
             videoStart(cam1_ind, 0);
             videoStart(cam2_ind, 1);
@@ -615,7 +615,7 @@ namespace opengl3
             server_thread1.Start();
 
         }
-        string cur_save_fold = "cal141226_2";
+        string cur_save_fold = "mark141226_2";
         int glob_im_coubter = 0;
 
         // ---------- вычитание фона ----------
