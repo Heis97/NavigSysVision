@@ -723,7 +723,7 @@ namespace opengl3
             server_thread1.Start();
 
         }
-        string cur_save_fold = "mark141226_2";
+        string cur_save_fold = "mark141226_3";
         int glob_im_coubter = 0;
 
         // ---------- вычитание фона ----------
