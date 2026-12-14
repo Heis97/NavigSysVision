@@ -580,14 +580,18 @@ namespace opengl3
         }
         void calib_cam()
         {
-            var frms_1 = FrameLoader.loadImages_diff(@"cam1\cam_cal281126_1", FrameType.Pattern, PatternType.Mesh);//
+            var frms_1 = FrameLoader.loadImages_diff(@"cam1\cal141226_1", FrameType.Pattern, PatternType.Mesh);//
             var cam1 = new CameraCV(frms_1, chess_size, markSize, null);
-            cam1.save_camera("cam1_cal281126_1a.txt");
+            cam1.save_camera("cam1_cal141226_1a.txt");
+
+            var frms_2 = FrameLoader.loadImages_diff(@"cam2\cal141226_1", FrameType.Pattern, PatternType.Mesh);//
+            var cam2 = new CameraCV(frms_1, chess_size, markSize, null);
+            cam2.save_camera("cam2_cal141226_1a.txt");
         }
         private void con_navig_sys()
         {
 
-            //calib_cam();
+            calib_cam();
 
             videoStart(cam1_ind, 0);
             videoStart(cam2_ind, 1);
@@ -598,7 +602,7 @@ namespace opengl3
             server_thread1.Start();
 
         }
-        string cur_save_fold = "cam_cal281126_2";
+        string cur_save_fold = "cal141226_1";
         int glob_im_coubter = 0;
 
         // ---------- вычитание фона ----------
