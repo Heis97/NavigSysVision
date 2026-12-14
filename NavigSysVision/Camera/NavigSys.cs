@@ -282,7 +282,7 @@ namespace opengl3
 
             // capture.Set(CapProp.AutoExposure, 0);
             // capture.Set(CapProp.Sharpness, 1000);   // экспозиция 1000 мкс
-            capture.Set(CapProp.Gain, 0);
+            capture.Set(CapProp.Gain, 20);
             capture.Set(CapProp.FourCC, VideoWriter.Fourcc('M', 'J', 'P', 'G'));
             //capture.Set(CapProp.Fps, 30);
             cameraSize.Width = (int)capture.Get(CapProp.FrameWidth);
@@ -533,11 +533,31 @@ namespace opengl3
         long[] frame_counter = new long[6];   // номер последнего кадра каждой камеры (меняется под mat_lock)
         /// <summary>сколько кадров усредняется при сохранении по клавише 's' (1 - сохранять один кадр, как раньше)</summary>
         int save_frames_n = 1;
+
+        /// <summary>
+        /// Код клавиши -> латинская строчная буква. При русской раскладке WaitKey возвращает кириллицу
+        /// (с, ы, а, в, ц), и сравнение с 'c', 's'... не срабатывало. Учитываются Юникод и cp1251, а также заглавные.
+        /// </summary>
+        static int norm_key(int key)
+        {
+            if (key < 0) return key;
+            key &= 0xFFFF;
+            switch (key)
+            {
+                case 0x441: case 0x421: case 0xF1: case 0xD1: return 'c';   // с С
+                case 0x44B: case 0x42B: case 0xFB: case 0xDB: return 's';   // ы Ы
+                case 0x430: case 0x410: case 0xE0: case 0xC0: return 'f';   // а А
+                case 0x432: case 0x412: case 0xE2: case 0xC2: return 'd';   // в В
+                case 0x446: case 0x426: case 0xF6: case 0xD6: return 'w';   // ц Ц
+            }
+            if (key >= 'A' && key <= 'Z') return key + 32;
+            return key;
+        }
         /// <summary>в режиме калибровки 's' сохраняет пару, только если шаблон найден на обеих камерах и кадры синхронны</summary>
         bool calib_save_only_found = true;
 
         /// <summary>рамка и надпись поверх кадра в режиме калибровки: зелёная - шаблон найден, жёлтая - найден, но кадры не синхронны, красная - не найден</summary>
-        void draw_calib_status(Mat im, bool found, bool synced, int saved)
+        void draw_calib_status(Mat im, bool found, bool synced, int saved, string info)
         {
             if (im == null || im.IsEmpty) return;
             var col = !found ? new MCvScalar(0, 0, 255) : (synced ? new MCvScalar(0, 220, 0) : new MCvScalar(0, 220, 255));
@@ -548,6 +568,9 @@ namespace opengl3
             int lw = Math.Max(2, (int)(2 * fs));
             CvInvoke.PutText(im, txt, new System.Drawing.Point(2 * th, (int)(45 * fs) + th), FontFace.HersheySimplex, fs, col, lw);
             CvInvoke.PutText(im, "saved: " + saved, new System.Drawing.Point(2 * th, (int)(90 * fs) + th), FontFace.HersheySimplex, fs * 0.7, col, lw);
+            // сколько кругов найдено из ожидаемых и чем упорядочена сетка (lines / homography / order failed)
+            if (!string.IsNullOrEmpty(info))
+                CvInvoke.PutText(im, info, new System.Drawing.Point(2 * th, (int)(130 * fs) + th), FontFace.HersheySimplex, fs * 0.7, col, lw);
         }
         Size chess_size = new Size(11, 8);
         float markSize = 18.37f;//18.37f;
@@ -680,6 +703,7 @@ namespace opengl3
         public void Run()
         {
             con_navig_sys();
+            Console.WriteLine("клавиши (в окне камеры, любая раскладка): c - режим калибровки по шаблону, s - сохранить пару, f - снять фон, d - вкл/выкл вычитание фона, w - эталон инструментов, Esc - выход");
             var mats = new Mat[cams_num];
             var mats_show = new Mat[cams_num];
             var mats_find = new Mat[cams_num];
@@ -722,6 +746,7 @@ namespace opengl3
                 long t_loop0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var ps_all_2d = new System.Drawing.PointF[cams_num][];
                 var pattern_found = new bool[cams_num];
+                var pattern_info = new string[cams_num];
                 // оба кадра берутся сразу и с ближайшим временем, до обработки:
                 // раньше вторая камера копировалась после поиска кругов на первой и была новее на несколько кадров
                 double pair_dt_ms;
@@ -762,6 +787,7 @@ namespace opengl3
                             var pc = ps_all_2d[i];
                             int plen = chess_size.Width * chess_size.Height;
                             pattern_found[i] = pc != null && pc.Length == plen && !(pc[0].IsEmpty && pc[plen - 1].IsEmpty);
+                            pattern_info[i] = "circles " + FindCircles.last_cents_count + "/" + plen + ", " + FindCircles.last_order_status;
                         }
 
                         else
@@ -908,7 +934,7 @@ namespace opengl3
                 {
                     if (mats_find[i] != null && !mats_find[i].IsEmpty)
                     {
-                        if (calibr_board) draw_calib_status(mats_find[i], pattern_found[i], pair_synced, glob_im_coubter);
+                        if (calibr_board) draw_calib_status(mats_find[i], pattern_found[i], pair_synced, glob_im_coubter, pattern_info[i]);
 
                         if (display_scale > 0 && display_scale < 1)
                         {
@@ -925,7 +951,7 @@ namespace opengl3
                 }
 
                 //send
-                int key = CvInvoke.WaitKey(1);
+                int key = norm_key(CvInvoke.WaitKey(1));
                 loop_sum_ms += (System.Diagnostics.Stopwatch.GetTimestamp() - t_loop0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 loop_n++;
                 if (key == 's')

@@ -25,20 +25,20 @@ namespace opengl3
         public double[] edge_y;
         public ContourCV(VectorOfPoint cont)
         {
-            area= CvInvoke.ContourArea(cont);
+            area = CvInvoke.ContourArea(cont);
             perim = CvInvoke.ArcLength(cont, true);
             if (perim != 0)
             {
-                fig = 1000*area / (perim * perim);
+                fig = 1000 * area / (perim * perim);
                 //Console.WriteLine("fig "+ fig);
                 // pc = FindCircles.findCentrCont(cont);
             }
-             cont_orig = cont;
+            cont_orig = cont;
 
         }
         public static void comp_cents(ref ContourCV[] cts)
         {
-            for(int i = 0;i< cts.Length;i++)
+            for (int i = 0; i < cts.Length; i++)
             {
                 cts[i].pc = cts[i].findCentrCont(cts[i].cont_orig);
                 cts[i].sumhu = sumHuMom(cts[i].cont_orig, cts[i].moments);
@@ -65,7 +65,7 @@ namespace opengl3
         static public ContourCV[] contourCVs(VectorOfVectorOfPoint conts)
         {
             var conts_cv = new List<ContourCV>();
-            for(int i=0; i<conts.Size; i++)
+            for (int i = 0; i < conts.Size; i++)
             {
                 conts_cv.Add(new ContourCV(conts[i]));
             }
@@ -97,7 +97,7 @@ namespace opengl3
             return filtr_conts.ToArray();
         }
 
-        static public ContourCV[] only_same_centres(ContourCV[] contours,double max_dist )
+        static public ContourCV[] only_same_centres(ContourCV[] contours, double max_dist)
         {
             var filtr_conts = new List<ContourCV>();
 
@@ -114,7 +114,7 @@ namespace opengl3
                         {
                             same_place = true;
                         }
-                    }          
+                    }
                 }
 
 
@@ -137,7 +137,7 @@ namespace opengl3
             }
 
 
-            
+
             for (int i = 0; i < contours.Length; i++)
             {
                 double min_dist = double.MaxValue;
@@ -149,20 +149,20 @@ namespace opengl3
                     if (i != j && !conts_used[i] && !conts_used[j])
                     {
                         var cur_dist = dist(contours[i].pc, contours[j].pc);
-                        if(cur_dist < min_dist)
+                        if (cur_dist < min_dist)
                         {
                             min_dist = cur_dist;
                             i_min = i;
                             j_min = j;
                         }
-                       
+
                     }
                 }
 
 
-                if (min_dist<max_dist)
+                if (min_dist < max_dist)
                 {
-                    if (contours[i_min].area> contours[j_min].area) filtr_conts.Add(contours[j_min]);
+                    if (contours[i_min].area > contours[j_min].area) filtr_conts.Add(contours[j_min]);
                     else filtr_conts.Add(contours[i_min]);
                     conts_used[i_min] = true;
                     conts_used[j_min] = true;
@@ -180,7 +180,7 @@ namespace opengl3
                 if (i == 0)
                 {
                     clasters.Add(new List<ContourCV>());
-                    clasters[clasters.Count-1].Add(contours[i]);
+                    clasters[clasters.Count - 1].Add(contours[i]);
                 }
                 else
                 {
@@ -189,7 +189,7 @@ namespace opengl3
                     {
                         var area_cur = contours[i].area;
 
-                        var area_clast = AreaAver(clasters[j].ToArray() );
+                        var area_clast = AreaAver(clasters[j].ToArray());
 
                         //Console.WriteLine(" i: " + i + " j: " + j + " area_clast: " + area_clast + " perim_clast: " + perim_clast + " area_cur: " + area_cur + " perim_cur: " + perim_cur);
                         var humomaver = HuMomAver(clasters[j].ToArray());
@@ -229,7 +229,7 @@ namespace opengl3
         static public ContourCV[] filter_same_centres(ContourCV[] contours, double dist_same = 10)
         {
             if (contours == null) return null;
-            if (contours.Length == 0) return null;   
+            if (contours.Length == 0) return null;
             var filtr_conts = new List<ContourCV>();
             filtr_conts.Add(contours[0]);
             for (int i = 1; i < contours.Length; i++)
@@ -289,7 +289,7 @@ namespace opengl3
                 mass_2 += contours[j].sumhu;
             }
 
-            return mass_2/ contours.Length;
+            return mass_2 / contours.Length;
         }
         public static double AreaAver(ContourCV[] contours)
         {
@@ -319,33 +319,33 @@ namespace opengl3
 
             var min_dists = new double[contours.Length];
 
-            for(int i=0; i < contours.Length; i++)
+            for (int i = 0; i < contours.Length; i++)
             {
                 min_dists[i] = double.MaxValue;
 
                 for (int j = 0; j < contours.Length; j++)
                 {
-                    if(i!=j)
+                    if (i != j)
                     {
 
                         var cur_dist = distContours(contours[i], contours[j]);
-                        if(cur_dist<min_dists[i])
+                        if (cur_dist < min_dists[i])
                         {
                             min_dists[i] = cur_dist;
                         }
 
-                    }                
+                    }
                 }
             }
             var sort_arr = (double[])min_dists.Clone();
             Array.Sort(sort_arr);
-            if(contours.Length>3)
+            if (contours.Length > 3)
             {
                 var med_ind = (int)(contours.Length / 2);
                 var min_dist_real = sort_arr[med_ind] * 1.2;
                 for (int i = 0; i < min_dists.Length; i++)
                 {
-                    if (min_dists[i]<min_dist_real)
+                    if (min_dists[i] < min_dist_real)
                     {
                         filtr_conts.Add(contours[i]);
                     }
@@ -932,7 +932,7 @@ namespace opengl3
     public static class FindCircles
     {
         static int counter = 0;
-        static public Mat sobel_mat(Mat mat,bool simple=false)
+        static public Mat sobel_mat(Mat mat, bool simple = false)
         {
             simple = false;
             if (simple)
@@ -940,13 +940,13 @@ namespace opengl3
                 var gray_x0 = new Mat();
                 var gray_y0 = new Mat();
                 CvInvoke.Sobel(mat, gray_x0, DepthType.Cv32F, 1, 0, 3);
-                 CvInvoke.Sobel(mat, gray_y0, DepthType.Cv32F, 0, 1, 3);
-                  CvInvoke.ConvertScaleAbs(gray_x0, gray_x0, 1, 0);
+                CvInvoke.Sobel(mat, gray_y0, DepthType.Cv32F, 0, 1, 3);
+                CvInvoke.ConvertScaleAbs(gray_x0, gray_x0, 1, 0);
                 CvInvoke.ConvertScaleAbs(gray_y0, gray_y0, 1, 0);
                 return gray_x0 + gray_y0;
             }
             var gray_x = mat.Clone();
-            var gray_y = mat.Clone(); 
+            var gray_y = mat.Clone();
             var gray_xn = mat.Clone();
             var gray_yn = mat.Clone();
 
@@ -960,11 +960,11 @@ namespace opengl3
 
             var med_xy = 14;
             var min_xy = 5;
-            
+
             Point anchor = new Point(-1, -1);
-            Matrix<float> kernel_x = new Matrix<float>(new float[3, 3] { 
-                { -min, 0f, min }, 
-                { - med, 0f, med }, 
+            Matrix<float> kernel_x = new Matrix<float>(new float[3, 3] {
+                { -min, 0f, min },
+                { - med, 0f, med },
                 { -min, 0f, min } });
             Matrix<float> kernel_y = new Matrix<float>(new float[3, 3] {
                 { min, med, min },
@@ -1013,7 +1013,7 @@ namespace opengl3
             //  CvInvoke.ConvertScaleAbs(gray_x, gray_x, 1, 0);
             //CvInvoke.ConvertScaleAbs(gray_y, gray_y, 1, 0);
             return 0.2 * gray_x + 0.2 * gray_y + 0.2 * gray_xn + 0.2 * gray_yn
-                +0.2 * gray_xy_r + 0.2 * gray_xy_rn + 0.2 * gray_xy_l + 0.2 * gray_xy_ln;
+                + 0.2 * gray_xy_r + 0.2 * gray_xy_rn + 0.2 * gray_xy_l + 0.2 * gray_xy_ln;
 
         }
 
@@ -1025,10 +1025,10 @@ namespace opengl3
             if (contours.Size == 0) return null;
             var size_m = 0d;
             var int_m = 0;
-            for(int i=0;i<contours.Size;i++)
+            for (int i = 0; i < contours.Size; i++)
             {
                 var size = CvInvoke.ContourArea(contours[i]);
-                if (size>size_m)
+                if (size > size_m)
                 {
                     size_m = size;
                     int_m = i;
@@ -1037,14 +1037,14 @@ namespace opengl3
 
             return contours[int_m];
         }
-        public static Mat findCircles(Mat mat,ref System.Drawing.PointF[]  corn,Size pattern_size,bool order = true)
+        public static Mat findCircles(Mat mat, ref System.Drawing.PointF[] corn, Size pattern_size, bool order = true)
         {
             int Threashold = 55;// 100;//55
             int blur = 7; //3
             var im_tr = new Mat();
             var orig = new Mat();
             bool debug = false;
-           // debug = true;
+            // debug = true;
             /* mat.CopyTo(rec);
              mat.CopyTo(orig);
              var im = rec.ToImage<Gray, byte>();
@@ -1054,17 +1054,17 @@ namespace opengl3
 
             CvInvoke.CvtColor(mat, im_tr, ColorConversion.Bgr2Gray);
             CvInvoke.GaussianBlur(im_tr, im_tr, new Size(blur, blur), 3);
-            if(debug)
+            if (debug)
             {
-                CvInvoke.Imshow("gauss", im_tr);                
+                CvInvoke.Imshow("gauss", im_tr);
                 CvInvoke.WaitKey();
             }
             im_tr = sobel_mat(im_tr);
-           
+
             //CvInvoke.Laplacian(im_tr, im_tr,DepthType.Default);
             if (debug)
             {
-               // CvInvoke.Normalize(im_tr, im_tr);
+                // CvInvoke.Normalize(im_tr, im_tr);
                 CvInvoke.Imshow("sobel_d", im_tr);
                 CvInvoke.WaitKey();
             }
@@ -1081,7 +1081,7 @@ namespace opengl3
             Mat hier = new Mat();
             CvInvoke.FindContours(im_tr, contours, hier, RetrType.Tree, ChainApproxMethod.ChainApproxSimple);
             //var conts = sameContours_cv(contours);
-            contours = size_filter(contours,10);
+            contours = size_filter(contours, 10);
             orig = mat.Clone();
             CvInvoke.DrawContours(orig, contours, -1, new MCvScalar(255, 0, 0), 1, LineType.EightConnected);
 
@@ -1089,7 +1089,7 @@ namespace opengl3
             CvInvoke.CvtColor(im_tr, im_tr, ColorConversion.Gray2Bgr);
             CvInvoke.DrawContours(im_tr, contours, -1, new MCvScalar(255, 0, 0), 1, LineType.EightConnected);
             //CvInvoke.WaitKey();
-            
+
             //CvInvoke.DrawContours(orig, conts, -1, new MCvScalar(0, 255, 0), 2, LineType.EightConnected);
             /*Console.WriteLine("find_circ");
             CvInvoke.Imshow("orig_c", orig);
@@ -1097,18 +1097,18 @@ namespace opengl3
             contours = only_same_centres(contours);
             var conts = sameContours(contours);
 
-            
+
             if (conts == null)
             {
-                Console.WriteLine("find_circ ret null"); 
+                Console.WriteLine("find_circ ret null");
                 return im_tr;
             }
             if (conts.Size == 0)
             {
-                Console.WriteLine("find_circ conts.Size null"); 
+                Console.WriteLine("find_circ conts.Size null");
                 return im_tr;
             }
-           // 
+            // 
             conts = filter_same_centres(conts);
 
             if (conts != null)
@@ -1117,13 +1117,13 @@ namespace opengl3
             }
 
             var cents = findCentres(conts);
-           
-          
+
+
             //CvInvoke.DrawContours(im_tr, contours, -1, new MCvScalar(255, 0, 255), 1, LineType.EightConnected);
             //CvInvoke.DrawContours(im_tr, conts_sc, -1, new MCvScalar(255, 0, 255), 1, LineType.EightConnected);
 
             //CvInvoke.Imshow("bin ", im_tr);
-            
+
             counter++;
 
             if (cents == null)
@@ -1135,13 +1135,13 @@ namespace opengl3
 
             //prin.t(cents);
             //prin.t("____________");
-             orig = UtilOpenCV.drawPointsF(orig, cents, 255, 0, 0);
+            orig = UtilOpenCV.drawPointsF(orig, cents, 255, 0, 0);
             if (debug)
             {
                 CvInvoke.Imshow("fnd", orig);
                 CvInvoke.WaitKey();
             }
-            
+
             corn = new System.Drawing.PointF[pattern_size.Width * pattern_size.Height];
             //UtilOpenCV.drawLines(orig, cents, 0, 255, 0, 2);
             //
@@ -1153,7 +1153,7 @@ namespace opengl3
                 //
                 //CvInvoke.Imshow("fnd", orig);
                 //CvInvoke.WaitKey();
-                 UtilOpenCV.drawTours(im_tr, PointF.toPoint(cents), 255, 0, 0, 2);
+                UtilOpenCV.drawTours(im_tr, PointF.toPoint(cents), 255, 0, 0, 2);
                 //return im_tr;
                 var ps_ord = orderPoints(cents, pattern_size);
                 /*var ps_ord2 = orderPoints_assym(cents, pattern_size);
@@ -1163,7 +1163,7 @@ namespace opengl3
                 //orig = UtilOpenCV.drawTours(orig, PointF.toPoint(ps_ord), 255, 0, 2);
                 //return orig;
                 //ps_ord = ps_ord.Reverse().ToArray();
-                if (ps_ord != null && ps_ord.Length<=corn.Length)
+                if (ps_ord != null && ps_ord.Length <= corn.Length)
                 {
                     corn = new System.Drawing.PointF[ps_ord.Length];
                     ps_ord.CopyTo(corn, 0);
@@ -1180,7 +1180,7 @@ namespace opengl3
                     if (ps_ord == null)
                     {
                         Console.WriteLine("ps_ord NULL");
-                        return null;                     
+                        return null;
                     }
                 }
                 //Console.WriteLine(" corn______________________");
@@ -1190,10 +1190,10 @@ namespace opengl3
             }
             else
             {
-                if(cents.Length<=corn.Length)  cents.CopyTo(corn, 0);
-                
+                if (cents.Length <= corn.Length) cents.CopyTo(corn, 0);
+
                 return orig;
-            }          
+            }
         }
 
         public static Mat findCircles_v2(Mat mat, ref System.Drawing.PointF[] corn, Size pattern_size, bool order = true)
@@ -1205,7 +1205,7 @@ namespace opengl3
             else im_tr = mat;
 
             CvInvoke.GaussianBlur(im_tr, im_tr, new Size(9, 9), -1);//9
-            CvInvoke.AdaptiveThreshold(im_tr, im_tr, 255, AdaptiveThresholdType.MeanC, ThresholdType.BinaryInv,9, 9);//9
+            CvInvoke.AdaptiveThreshold(im_tr, im_tr, 255, AdaptiveThresholdType.MeanC, ThresholdType.BinaryInv, 9, 9);//9
 
             VectorOfVectorOfPoint contours = new VectorOfVectorOfPoint();
             Mat hier = new Mat();
@@ -1213,9 +1213,9 @@ namespace opengl3
 
             var contours_comp = ContourCV.contourCVs(contours);
             ContourCV.comp_cents(ref contours_comp);
-            contours_comp = ContourCV.size_filter(contours_comp, 10,3500);
-            contours_comp = ContourCV.figure_filter (contours_comp, 45, 85);
-            contours_comp = ContourCV.only_same_centres(contours_comp,3);
+            contours_comp = ContourCV.size_filter(contours_comp, 10, 3500);
+            contours_comp = ContourCV.figure_filter(contours_comp, 45, 85);
+            contours_comp = ContourCV.only_same_centres(contours_comp, 3);
             var contours_comp_filtr = ContourCV.sameContours(contours_comp);
             contours_comp_filtr = ContourCV.filter_same_centres(contours_comp_filtr, 3);
 
@@ -1240,7 +1240,7 @@ namespace opengl3
                 CvInvoke.DrawContours(im_tr, conts, -1, new MCvScalar(255, 0, 0), 1, LineType.EightConnected);
             }
 
-            
+
 
 
             //CvInvoke.DrawContours(im_tr, contours, -1, new MCvScalar(255, 0, 255), 1, LineType.EightConnected);
@@ -1267,7 +1267,7 @@ namespace opengl3
                 CvInvoke.WaitKey();
             }
 
-            
+
             //UtilOpenCV.drawLines(orig, cents, 0, 255, 0, 2);
             //
 
@@ -1326,6 +1326,203 @@ namespace opengl3
 
         /// <summary>субпиксельное уточнение центров в findCircles_v3 (false - прежнее поведение: центр масс контура)</summary>
         public static bool subpix_centres = true;
+        /// <summary>если orderPoints не упорядочил сетку - упорядочить через гомографию (orderPoints_hom)</summary>
+        public static bool order_by_homography = true;
+        /// <summary>число кругов, найденных последним вызовом findCircles_v3 в этом потоке (для вывода на экран)</summary>
+        [ThreadStatic] public static int last_cents_count;
+        /// <summary>как упорядочена сетка последним вызовом findCircles_v3 в этом потоке: lines, homography, order failed, no circles</summary>
+        [ThreadStatic] public static string? last_order_status;
+
+        /// <summary>
+        /// Упорядочивание сетки кругов через гомографию - запасной вариант к orderPoints.
+        /// Углы сетки - четырёхугольник наибольшей площади из вершин выпуклой оболочки точек.
+        /// По углам строится гомография изображение -> координаты сетки, затем она уточняется МНК по всем точкам,
+        /// и каждая точка округляется до ближайшего узла. Перспектива и умеренная дисторсия не мешают.
+        /// Порядок результата тот же, что у orderPoints: Height строк по Width точек, нулевой угол - как в arr_zero_to_up.
+        /// null - точек не Width*Height или их не удалось однозначно разложить по узлам.
+        /// </summary>
+        static System.Drawing.PointF[] orderPoints_hom(System.Drawing.PointF[] ps, Size size_patt)
+        {
+            int W = size_patt.Width, H = size_patt.Height, n = W * H;
+            if (ps == null || ps.Length != n || n < 4) return null;
+
+            var hv = convexHullInds(ps);
+            if (hv.Length < 4) return null;
+            // углы: 4 вершины оболочки (в порядке обхода) с наибольшей площадью четырёхугольника
+            int[] quad = null;
+            double best_area = -1;
+            for (int a = 0; a < hv.Length; a++)
+                for (int b = a + 1; b < hv.Length; b++)
+                    for (int c = b + 1; c < hv.Length; c++)
+                        for (int d = c + 1; d < hv.Length; d++)
+                        {
+                            double ar = quadArea(ps[hv[a]], ps[hv[b]], ps[hv[c]], ps[hv[d]]);
+                            if (ar > best_area) { best_area = ar; quad = new int[] { hv[a], hv[b], hv[c], hv[d] }; }
+                        }
+            if (quad == null || best_area <= 0) return null;
+
+            // нормировка координат изображения - для устойчивости МНК
+            double mx = 0, my = 0;
+            foreach (var p in ps) { mx += p.X; my += p.Y; }
+            mx /= n; my /= n;
+            double sc = 0;
+            foreach (var p in ps) sc += Math.Sqrt((p.X - mx) * (p.X - mx) + (p.Y - my) * (p.Y - my));
+            sc /= n;
+            if (sc <= 0) return null;
+            var sx = new double[n];
+            var sy = new double[n];
+            for (int i = 0; i < n; i++) { sx[i] = (ps[i].X - mx) / sc; sy[i] = (ps[i].Y - my) / sc; }
+
+            int[,] best_grid = null;
+            double best_res = double.MaxValue;
+            // первая сторона четырёхугольника - вдоль Width или вдоль Height
+            foreach (bool along_w in new[] { true, false })
+            {
+                int A = along_w ? W : H, B = along_w ? H : W;
+                var tu = new double[n];
+                var tv = new double[n];
+                int[] cu = { 0, A - 1, A - 1, 0 };
+                int[] cv = { 0, 0, B - 1, B - 1 };
+                for (int k = 0; k < 4; k++) { tu[quad[k]] = cu[k]; tv[quad[k]] = cv[k]; }
+                var h = homographyLS(sx, sy, tu, tv, quad);
+
+                var ru = new int[n];
+                var rv = new int[n];
+                double max_res = 0;
+                for (int it = 0; it < 5 && h != null; it++)
+                {
+                    var ok = new List<int>();
+                    for (int i = 0; i < n; i++)
+                    {
+                        double u, v;
+                        applyHom(h, sx[i], sy[i], out u, out v);
+                        int iu = (int)Math.Floor(u + 0.5), iv = (int)Math.Floor(v + 0.5);
+                        double res = Math.Max(Math.Abs(u - iu), Math.Abs(v - iv));
+                        if (res < 0.3 && iu >= 0 && iu < A && iv >= 0 && iv < B)
+                        {
+                            ok.Add(i);
+                            tu[i] = iu;
+                            tv[i] = iv;
+                        }
+                    }
+                    if (ok.Count < 8) { h = null; break; }
+                    h = homographyLS(sx, sy, tu, tv, ok.ToArray());
+                }
+                if (h == null) continue;
+
+                // окончательная раскладка: все точки в пределах сетки, каждый узел ровно один раз
+                var used = new bool[A, B];
+                bool good = true;
+                max_res = 0;
+                for (int i = 0; i < n && good; i++)
+                {
+                    double u, v;
+                    applyHom(h, sx[i], sy[i], out u, out v);
+                    ru[i] = (int)Math.Floor(u + 0.5);
+                    rv[i] = (int)Math.Floor(v + 0.5);
+                    max_res = Math.Max(max_res, Math.Max(Math.Abs(u - ru[i]), Math.Abs(v - rv[i])));
+                    if (ru[i] < 0 || ru[i] >= A || rv[i] < 0 || rv[i] >= B || used[ru[i], rv[i]]) good = false;
+                    else used[ru[i], rv[i]] = true;
+                }
+                if (!good || max_res > 0.4 || max_res >= best_res) continue;
+
+                best_res = max_res;
+                best_grid = new int[H, W];
+                for (int i = 0; i < n; i++)
+                {
+                    if (along_w) best_grid[rv[i], ru[i]] = i;
+                    else best_grid[ru[i], rv[i]] = i;
+                }
+            }
+            if (best_grid == null) return null;
+
+            var arr = new System.Drawing.PointF[H, W];
+            for (int r = 0; r < H; r++)
+                for (int c = 0; c < W; c++)
+                    arr[r, c] = ps[best_grid[r, c]];
+            arr = arr_zero_to_up(arr);
+            if (arr == null) return null;
+            return unif_points(arr);
+        }
+
+        /// <summary>индексы вершин выпуклой оболочки в порядке обхода (монотонная цепь, точки на сторонах не включаются)</summary>
+        static int[] convexHullInds(System.Drawing.PointF[] ps)
+        {
+            var idx = Enumerable.Range(0, ps.Length).OrderBy(i => ps[i].X).ThenBy(i => ps[i].Y).ToArray();
+            Func<int, int, int, double> cross = (o, a, b) =>
+                (double)(ps[a].X - ps[o].X) * (ps[b].Y - ps[o].Y) - (double)(ps[a].Y - ps[o].Y) * (ps[b].X - ps[o].X);
+            var lo = new List<int>();
+            foreach (var i in idx)
+            {
+                while (lo.Count >= 2 && cross(lo[lo.Count - 2], lo[lo.Count - 1], i) <= 0) lo.RemoveAt(lo.Count - 1);
+                lo.Add(i);
+            }
+            var up = new List<int>();
+            for (int k = idx.Length - 1; k >= 0; k--)
+            {
+                int i = idx[k];
+                while (up.Count >= 2 && cross(up[up.Count - 2], up[up.Count - 1], i) <= 0) up.RemoveAt(up.Count - 1);
+                up.Add(i);
+            }
+            if (lo.Count > 0) lo.RemoveAt(lo.Count - 1);
+            if (up.Count > 0) up.RemoveAt(up.Count - 1);
+            lo.AddRange(up);
+            return lo.ToArray();
+        }
+
+        static double quadArea(System.Drawing.PointF a, System.Drawing.PointF b, System.Drawing.PointF c, System.Drawing.PointF d)
+        {
+            var q = new[] { a, b, c, d };
+            double s = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                var p1 = q[k];
+                var p2 = q[(k + 1) % 4];
+                s += (double)p1.X * p2.Y - (double)p2.X * p1.Y;
+            }
+            return Math.Abs(s) / 2;
+        }
+
+        /// <summary>гомография (h33 = 1) по МНК для точек use: (sx, sy) -> (tu, tv); null - система вырождена</summary>
+        static double[] homographyLS(double[] sx, double[] sy, double[] tu, double[] tv, int[] use)
+        {
+            var M = new double[8, 9];   // нормальные уравнения с правой частью в столбце 8
+            var r = new double[9];
+            foreach (var i in use)
+            {
+                double x = sx[i], y = sy[i], u = tu[i], v = tv[i];
+                r[0] = x; r[1] = y; r[2] = 1; r[3] = 0; r[4] = 0; r[5] = 0; r[6] = -u * x; r[7] = -u * y; r[8] = u;
+                for (int a = 0; a < 8; a++) for (int b = 0; b < 9; b++) M[a, b] += r[a] * r[b];
+                r[0] = 0; r[1] = 0; r[2] = 0; r[3] = x; r[4] = y; r[5] = 1; r[6] = -v * x; r[7] = -v * y; r[8] = v;
+                for (int a = 0; a < 8; a++) for (int b = 0; b < 9; b++) M[a, b] += r[a] * r[b];
+            }
+            // метод Гаусса с выбором главного элемента
+            for (int col = 0; col < 8; col++)
+            {
+                int piv = col;
+                for (int row = col + 1; row < 8; row++) if (Math.Abs(M[row, col]) > Math.Abs(M[piv, col])) piv = row;
+                if (Math.Abs(M[piv, col]) < 1e-12) return null;
+                if (piv != col) for (int b = 0; b < 9; b++) { var t = M[col, b]; M[col, b] = M[piv, b]; M[piv, b] = t; }
+                for (int row = 0; row < 8; row++)
+                {
+                    if (row == col) continue;
+                    double f = M[row, col] / M[col, col];
+                    if (f == 0) continue;
+                    for (int b = col; b < 9; b++) M[row, b] -= f * M[col, b];
+                }
+            }
+            var h = new double[9];
+            for (int a = 0; a < 8; a++) h[a] = M[a, 8] / M[a, a];
+            h[8] = 1;
+            return h;
+        }
+
+        static void applyHom(double[] h, double x, double y, out double u, out double v)
+        {
+            double d = h[6] * x + h[7] * y + h[8];
+            u = (h[0] * x + h[1] * y + h[2]) / d;
+            v = (h[3] * x + h[4] * y + h[5]) / d;
+        }
         /// <summary>поправка перспективного смещения центров для упорядоченной сетки в findCircles_v3</summary>
         public static bool persp_correction = true;
 
@@ -1340,17 +1537,17 @@ namespace opengl3
             else gray = mat.Clone();
 
 
-            
+
             CvInvoke.GaussianBlur(gray, im_tr, new Size(9, 9), -1);
             if (find_cont)
             {
-                CvInvoke.AdaptiveThreshold(im_tr, im_tr, 255, AdaptiveThresholdType.MeanC, ThresholdType.BinaryInv, 5, 5);
+                CvInvoke.AdaptiveThreshold(im_tr, im_tr, 255, AdaptiveThresholdType.MeanC, ThresholdType.BinaryInv, 29, 5);
             }
             else
             {
                 CvInvoke.Threshold(im_tr, im_tr, 40, 255, ThresholdType.Binary);
             }
-                
+
 
             //CvInvoke.Threshold(im_tr, im_tr,30,255,ThresholdType.BinaryInv);
 
@@ -1361,14 +1558,14 @@ namespace opengl3
             var contours_comp = ContourCV.contourCVs(contours);
             ContourCV.comp_cents_lite(ref contours_comp);
 
-            contours_comp = ContourCV.size_filter(contours_comp,20, 4500);
+            contours_comp = ContourCV.size_filter(contours_comp, 20, 4500);
 
-            if(find_cont)
+            if (find_cont)
             {
                 contours_comp = ContourCV.only_same_centres_v2(contours_comp, 3);
                 contours_comp = ContourCV.filter_pattern_ps(contours_comp, pattern_size.Width * pattern_size.Height);
             }
-            
+
 
             // грубые центры (центр масс пиксельного контура) -> субпиксельные (эллипс по точкам перепада яркости)
             if (subpix_centres) SubPixCircle.refine(gray, contours_comp);
@@ -1379,8 +1576,10 @@ namespace opengl3
             var conts = ContourCV.get_conts(contours_comp);
 
             var cents = ContourCV.get_centres(contours_comp);//_filtr
+            last_cents_count = cents == null ? 0 : cents.Length;
+            last_order_status = cents == null ? "no circles" : "";
 
-           
+
             if (conts != null)
             {
                 CvInvoke.DrawContours(im_tr, conts, -1, new MCvScalar(255, 0, 0), 1, LineType.EightConnected);
@@ -1392,14 +1591,14 @@ namespace opengl3
             if (cents == null)
             {
 
-               // Console.WriteLine("find_circ ret null");
+                // Console.WriteLine("find_circ ret null");
                 return im_tr;
             }
 
 
             //prin.t(cents);
             //prin.t("____________");
-            orig = UtilOpenCV.drawPointsF(im_tr, cents, 255, 0, 0,1,true);
+            orig = UtilOpenCV.drawPointsF(im_tr, cents, 255, 0, 0, 1, true);
             if (debug)
             {
                 CvInvoke.Imshow("fnd", orig);
@@ -1409,7 +1608,17 @@ namespace opengl3
             {
                 corn = new System.Drawing.PointF[pattern_size.Width * pattern_size.Height];
                 UtilOpenCV.drawTours(im_tr, PointF.toPoint(cents), 255, 0, 0, 2);
-                var ps_ord = orderPoints(cents, pattern_size);
+                System.Drawing.PointF[] ps_ord = null;
+                try { ps_ord = orderPoints(cents, pattern_size); }
+                catch (Exception ex) { Console.WriteLine("orderPoints: " + ex.Message); }
+                last_order_status = (ps_ord != null && ps_ord.Length == corn.Length) ? "lines" : "";
+                if (last_order_status == "" && order_by_homography)
+                {
+                    // запасной способ: при сильной перспективе или дисторсии orderPoints не собирает ряды
+                    ps_ord = orderPoints_hom(cents, pattern_size);
+                    last_order_status = (ps_ord != null && ps_ord.Length == corn.Length) ? "homography" : "order failed";
+                }
+                else if (last_order_status == "") last_order_status = "order failed";
                 if (ps_ord != null && ps_ord.Length == corn.Length)
                 {
                     corn = new System.Drawing.PointF[ps_ord.Length];
@@ -1447,7 +1656,7 @@ namespace opengl3
             else im_tr = mat;
 
             CvInvoke.GaussianBlur(im_tr, im_tr, new Size(7, 7), -1);
-            CvInvoke.Threshold(im_tr, im_tr,60,255,ThresholdType.Binary);
+            CvInvoke.Threshold(im_tr, im_tr, 60, 255, ThresholdType.Binary);
 
             VectorOfVectorOfPoint contours = new VectorOfVectorOfPoint();
             Mat hier = new Mat();
@@ -1456,7 +1665,7 @@ namespace opengl3
             var contours_comp = ContourCV.contourCVs(contours);
             ContourCV.comp_cents_lite(ref contours_comp);
 
-            contours_comp = ContourCV.size_filter(contours_comp, 100,1500);
+            contours_comp = ContourCV.size_filter(contours_comp, 100, 1500);
             //contours_comp = ContourCV.only_same_centres_v2(contours_comp, 3);
 
             CvInvoke.CvtColor(im_tr, im_tr, ColorConversion.Gray2Bgr);
@@ -1493,19 +1702,19 @@ namespace opengl3
         }
         static public VectorOfVectorOfPoint filter_same_centres(VectorOfVectorOfPoint contours, double dist_same = 10)
         {
-            var filtr_conts =new VectorOfVectorOfPoint();
+            var filtr_conts = new VectorOfVectorOfPoint();
             filtr_conts.Push(contours[0]);
-            for(int i=1; i < contours.Size; i++)
+            for (int i = 1; i < contours.Size; i++)
             {
                 bool same_place = false;
                 for (int j = 0; j < filtr_conts.Size; j++)
                 {
-                    if (distContours(contours[i], filtr_conts[j])< dist_same)
+                    if (distContours(contours[i], filtr_conts[j]) < dist_same)
                     {
                         same_place = true;
                     }
                 }
-                if(!same_place)
+                if (!same_place)
                 {
                     filtr_conts.Push(contours[i]);
                 }
@@ -1522,10 +1731,10 @@ namespace opengl3
                 bool same_place = false;
                 for (int j = 0; j < contours.Size; j++)
                 {
-                    if(i!=j)
+                    if (i != j)
                         if (distContours(contours[i], contours[j]) < 3)
                             same_place = true;
-                    
+
                 }
                 if (same_place)
                 {
@@ -1535,7 +1744,7 @@ namespace opengl3
             return filtr_conts;
         }
 
-        static public VectorOfVectorOfPoint only_same_centres_illum(VectorOfVectorOfPoint contours,double same_dist = 3)
+        static public VectorOfVectorOfPoint only_same_centres_illum(VectorOfVectorOfPoint contours, double same_dist = 3)
         {
             var filtr_conts = new VectorOfVectorOfPoint();
             for (int i = 0; i < contours.Size; i++)
@@ -1547,10 +1756,10 @@ namespace opengl3
                     if (i != j)
                         if (distContours(contours[i], contours[j]) < same_dist && CvInvoke.ContourArea(contours[i]) < CvInvoke.ContourArea(contours[j]))
                         {
-                           
+
                             same_place = true;
                         }
-                            
+
 
                 }
                 if (same_place)
@@ -1587,12 +1796,12 @@ namespace opengl3
             }
             return filtr_conts;
         }
-        static public  VectorOfVectorOfPoint size_filter(VectorOfVectorOfPoint contours,double min_size = double.MinValue, double max_size = double.MaxValue)
+        static public VectorOfVectorOfPoint size_filter(VectorOfVectorOfPoint contours, double min_size = double.MinValue, double max_size = double.MaxValue)
         {
             var filtr_conts = new VectorOfVectorOfPoint();
             for (int i = 0; i < contours.Size; i++)
             {
-                if (CvInvoke.ContourArea(contours[i])> min_size && CvInvoke.ContourArea(contours[i]) < max_size)
+                if (CvInvoke.ContourArea(contours[i]) > min_size && CvInvoke.ContourArea(contours[i]) < max_size)
                 {
                     filtr_conts.Push(contours[i]);
                 }
@@ -1602,18 +1811,18 @@ namespace opengl3
 
         static double dist(System.Drawing.PointF p1, System.Drawing.PointF p2)
         {
-            return Math.Sqrt((p1.X-p2.X)* (p1.X - p2.X)+ (p1.Y - p2.Y) * (p1.Y - p2.Y));
+            return Math.Sqrt((p1.X - p2.X) * (p1.X - p2.X) + (p1.Y - p2.Y) * (p1.Y - p2.Y));
         }
         static double distContours(VectorOfPoint c1, VectorOfPoint c2)
         {
             return dist(findCentrCont(c1), findCentrCont(c2));
         }
 
-        static public  System.Drawing.PointF[] get_pc_conts(VectorOfVectorOfPoint contours)
+        static public System.Drawing.PointF[] get_pc_conts(VectorOfVectorOfPoint contours)
         {
-            if(contours == null) return null;
+            if (contours == null) return null;
             var pcs = new System.Drawing.PointF[contours.Size];
-            for(int i = 0;i < contours.Size;i++)
+            for (int i = 0; i < contours.Size; i++)
             {
                 pcs[i] = findCentrCont(contours[i]);
             }
@@ -1625,38 +1834,38 @@ namespace opengl3
             var conts_cv = ContourCV.contourCVs(contours);
             Console.WriteLine(contours.Size);
             int mult = 4;
-            var im = new Image<Gray, byte>(mult*contours.Size, mult * contours.Size);
+            var im = new Image<Gray, byte>(mult * contours.Size, mult * contours.Size);
             for (int i = 0; i < contours.Size; i++)
             {
                 bool add = false;
                 for (int j = 0; j < contours.Size; j++)
                 {
-                    if(i!=j)
+                    if (i != j)
                     {
-                        
+
                         double match = CvInvoke.MatchShapes(conts_cv[i].cont_orig, conts_cv[j].cont_orig, ContoursMatchType.I1);
                         //Console.WriteLine(i + " " + j + " " + match);
                         match *= 100;
-                        if (match<5 && match!=0)
+                        if (match < 5 && match != 0)
                         {
                             add = true;
-                            
+
                         }
-                        if(match > 255)
+                        if (match > 255)
                         {
                             match = 255;
                         }
-                        for(int k1 = 0; k1 < mult; k1++)
+                        for (int k1 = 0; k1 < mult; k1++)
                         {
                             for (int k2 = 0; k2 < mult; k2++)
                             {
-                                im.Data[mult * j+k1, mult * i + k2, 0] = (byte)(255 - match);
+                                im.Data[mult * j + k1, mult * i + k2, 0] = (byte)(255 - match);
                             }
                         }
-                           
-                        
+
+
                     }
-                    
+
                 }
                 if (add)
                 {
@@ -1671,7 +1880,7 @@ namespace opengl3
         {
             var M = CvInvoke.Moments(cont);
             var ms = CvInvoke.HuMoments(M);
-            
+
             var mass_2 = 0d;
             for (int j = 0; j < ms.Length; j++)
             {
@@ -1679,36 +1888,36 @@ namespace opengl3
             }
             return mass_2;
         }
-        public static VectorOfVectorOfPoint sameContours(VectorOfVectorOfPoint contours,double err_form= 0.115, double err_area= 0.85)
+        public static VectorOfVectorOfPoint sameContours(VectorOfVectorOfPoint contours, double err_form = 0.115, double err_area = 0.85)
         {
             var clasters = new List<VectorOfVectorOfPoint>();
-                                // Console.WriteLine("------------------------");
-            for (int i=0; i< contours.Size;i++)
+            // Console.WriteLine("------------------------");
+            for (int i = 0; i < contours.Size; i++)
             {
 
-                if (i==0)
+                if (i == 0)
                 {
                     clasters.Add(new VectorOfVectorOfPoint(new VectorOfPoint[] { contours[i] }));
                 }
                 else
                 {
                     bool added = false;
-                    for(int j=0; j<clasters.Count;j++)
+                    for (int j = 0; j < clasters.Count; j++)
                     {
-                        var area_cur  = CvInvoke.ContourArea(contours[i]);
+                        var area_cur = CvInvoke.ContourArea(contours[i]);
 
                         var area_clast = areaAver(clasters[j]);
 
                         //Console.WriteLine(" i: " + i + " j: " + j + " area_clast: " + area_clast + " perim_clast: " + perim_clast + " area_cur: " + area_cur + " perim_cur: " + perim_cur);
-                        if (Math.Abs(sumHuMom(contours[i]) - HuMomAver(clasters[j])) < HuMomAver(clasters[j])* err_form &&
+                        if (Math.Abs(sumHuMom(contours[i]) - HuMomAver(clasters[j])) < HuMomAver(clasters[j]) * err_form &&
                             Math.Abs(area_cur - area_clast) < area_clast * err_area)
                         {
                             clasters[j].Push(contours[i]);
                             added = true;
                             break;
-                        }                       
+                        }
                     }
-                    if(!added)
+                    if (!added)
                     {
                         clasters.Add(new VectorOfVectorOfPoint(new VectorOfPoint[] { contours[i] }));
                     }
@@ -1717,16 +1926,16 @@ namespace opengl3
 
             int max = int.MinValue;
             int i_max = 0;
-            for (int i=0; i<clasters.Count;i++)
+            for (int i = 0; i < clasters.Count; i++)
             {
-                if(clasters[i].Size>max)
+                if (clasters[i].Size > max)
                 {
-                    i_max = i; 
+                    i_max = i;
                     max = clasters[i].Size;
                 }
-               // Console.WriteLine("clasters[i].Size: "+ clasters[i].Size);
-            }           
-            if(clasters.Count==0)
+                // Console.WriteLine("clasters[i].Size: "+ clasters[i].Size);
+            }
+            if (clasters.Count == 0)
             {
                 return null;
             }
@@ -1734,7 +1943,7 @@ namespace opengl3
         }
 
 
-        
+
 
         static List<ContourCV> filterContours(VectorOfVectorOfPoint contours)
         {
@@ -1804,7 +2013,7 @@ namespace opengl3
             }
             return clasters[i_max];
         }
-        public  static System.Drawing.PointF findCentrCont(VectorOfPoint contour)
+        public static System.Drawing.PointF findCentrCont(VectorOfPoint contour)
         {
 
             var M = CvInvoke.Moments(contour);
@@ -1829,9 +2038,9 @@ namespace opengl3
         static double areaAver(VectorOfVectorOfPoint contours)
         {
             double area_sum = 0;
-            for(int i=0; i<contours.Size;i++)
+            for (int i = 0; i < contours.Size; i++)
             {
-                area_sum+= CvInvoke.ContourArea(contours[i]);
+                area_sum += CvInvoke.ContourArea(contours[i]);
             }
             return area_sum / contours.Size;
         }
@@ -1870,13 +2079,13 @@ namespace opengl3
         static public Image<Gray, byte> sobel(Image<Gray, byte> im)
         {
             var size_1 = calcSize(im.Size);
-            var im_sob =  new Image<Gray, byte>(im.Size);
+            var im_sob = new Image<Gray, byte>(im.Size);
             im.CopyTo(im_sob);
             //CvInvoke.Resize(im, im_sob, size_1);
             var gray_x = im_sob.Sobel(1, 0, 3);
             var gray_y = im_sob.Sobel(0, 1, 3);
 
-           
+
             for (int x = 0; x < im_sob.Width; x++)
             {
                 for (int y = 0; y < im_sob.Height; y++)
@@ -1898,7 +2107,7 @@ namespace opengl3
             GC.Collect();
             return im_sob;
         }
-        
+
         static System.Drawing.PointF[] orderPoints(System.Drawing.PointF[] ps, Size size_patt)
         {
 
@@ -1922,11 +2131,11 @@ namespace opengl3
                 Console.WriteLine("ind_size NULL");
                 return null;
             }
-            var arr_def = arrFromP_2(ps, ind_size,size_patt);
-            
+            var arr_def = arrFromP_2(ps, ind_size, size_patt);
+
             if (arr_def == null) { Console.WriteLine("arr_def1 NULL"); }
             arr_def = arr_zero_to_up(arr_def);
-            if(arr_def == null) { Console.WriteLine("arr_def2 NULL"); return null; }
+            if (arr_def == null) { Console.WriteLine("arr_def2 NULL"); return null; }
             return unif_points(arr_def);
         }
         static System.Drawing.PointF[,] orderPoints_assym(System.Drawing.PointF[] ps, Size size_patt)
@@ -1937,8 +2146,8 @@ namespace opengl3
             var angle = calcAngleX(ps[mainDiag[0]], ps[mainDiag[1]]);
             var additDiag = findAdditDiag(ps, angle);
             additDiag[2] = mainDiag[2];
-            var inds_ps = new int[size_patt.Width*size_patt.Height][];
-            for(int i=0; i < inds_ps.Length; i++)
+            var inds_ps = new int[size_patt.Width * size_patt.Height][];
+            for (int i = 0; i < inds_ps.Length; i++)
             {
                 inds_ps[i] = new int[] { -1, -1 };
             }
@@ -1957,17 +2166,17 @@ namespace opengl3
             var starts2 = findStarts_asym(ps, additDiag, mainDiag);
             var inds_ord2 = findAllLines(ps, starts2, step);
             var ind_size2 = ordBySize(inds_ord2, size_patt);
-            inds_ps = set_inds_from_lines(inds_ps, inds_ord2,1);
+            inds_ps = set_inds_from_lines(inds_ps, inds_ord2, 1);
             if (ind_size2 == null)
             {
                 //Console.WriteLine("ind_size NULL");
                 return null;
             }
 
-            return arrFromP_2d(ps, inds_ps, new Size( inds_ord1.Length, inds_ord2.Length));
+            return arrFromP_2d(ps, inds_ps, new Size(inds_ord1.Length, inds_ord2.Length));
         }
 
-        static int[][] set_inds_from_lines(int[][] inds_patt, int[][] inds_lines,int coord)
+        static int[][] set_inds_from_lines(int[][] inds_patt, int[][] inds_lines, int coord)
         {
             for (int i = 0; i < inds_lines.Length; i++)
             {
@@ -1995,12 +2204,12 @@ namespace opengl3
         }
         static int[][] ordBySize(int[][] inds, Size size)
         {
-            if(inds==null)
+            if (inds == null)
             {
                 Console.WriteLine("ordBySize inds NULL");
                 return null;
-            }    
-            if(inds.Length!=size.Height)
+            }
+            if (inds.Length != size.Height)
             {
                 return transpose(inds);
             }
@@ -2012,17 +2221,17 @@ namespace opengl3
 
         static int[][] transpose(int[][] inds)
         {
-            if(!checkTransp(inds))
+            if (!checkTransp(inds))
             {
                 Console.WriteLine("TRANSP FALSE");
                 return inds;
             }
             var inds_tr = new int[inds[0].Length][];
-            for(int i=0; i<inds_tr.Length; i++)
+            for (int i = 0; i < inds_tr.Length; i++)
             {
                 inds_tr[i] = new int[inds.Length];
             }
-            for(int i=0; i<inds.Length;i++)
+            for (int i = 0; i < inds.Length; i++)
             {
                 for (int j = 0; j < inds[i].Length; j++)
                 {
@@ -2033,30 +2242,31 @@ namespace opengl3
         }
         static bool checkTransp(int[][] matr)
         {
-            if (matr == null){
+            if (matr == null)
+            {
                 return false;
             }
-            if(matr.Length==0)
-            { 
+            if (matr.Length == 0)
+            {
                 return false;
             }
-            if(matr[0]==null)
+            if (matr[0] == null)
             {
                 return false;
             }
 
             var len1 = matr[0].Length;
-            if(len1==0)
+            if (len1 == 0)
             {
                 return false;
             }
-            for(int i=0; i<matr.Length;i++)
+            for (int i = 0; i < matr.Length; i++)
             {
-                if(matr[i]==null)
+                if (matr[i] == null)
                 {
                     return false;
                 }
-                if(matr[i].Length!=len1)
+                if (matr[i].Length != len1)
                 {
                     return false;
                 }
@@ -2065,17 +2275,17 @@ namespace opengl3
         }
         static int[] findMainDiag(System.Drawing.PointF[] ps)
         {
-           // Console.WriteLine("P_LEN : " + ps.Length);
+            // Console.WriteLine("P_LEN : " + ps.Length);
             var max = float.MinValue;
             var min = float.MaxValue;
             int ind1 = 0;
             int ind2 = 0;
-            for (int i=0; i<ps.Length;i++)
+            for (int i = 0; i < ps.Length; i++)
             {
-                for (int j = i+1; j < ps.Length; j++)
+                for (int j = i + 1; j < ps.Length; j++)
                 {
                     var dist = distSq(ps[i], ps[j]);
-                    if(dist>max)
+                    if (dist > max)
                     {
                         max = dist;
                         ind1 = i;
@@ -2088,19 +2298,19 @@ namespace opengl3
                     }
                 }
             }
-            return new int[] { ind1, ind2,(int)Math.Sqrt( min) };
+            return new int[] { ind1, ind2, (int)Math.Sqrt(min) };
         }
 
-        static int[] findAdditDiag(System.Drawing.PointF[]  ps,double angle)
+        static int[] findAdditDiag(System.Drawing.PointF[] ps, double angle)
         {
-            var matAffMatr = new Matrix<double>(2,3);
+            var matAffMatr = new Matrix<double>(2, 3);
             CvInvoke.GetRotationMatrix2D(new System.Drawing.PointF(0, 0), angle, 1, matAffMatr);
-            var ps_rot = UtilOpenCV.transfAffine(ps, matAffMatr);            
+            var ps_rot = UtilOpenCV.transfAffine(ps, matAffMatr);
             return findAdditFromRot(ps_rot);
         }
-         
+
         static int[] findLinePoints(System.Drawing.PointF[] ps, int p1, int p2, float min)
-         {
+        {
             var angle = calcAngleX(ps[p1], ps[p2]);
             var matAffMatr = new Matrix<double>(2, 3);
             CvInvoke.GetRotationMatrix2D(new System.Drawing.PointF(0, 0), angle, 1, matAffMatr);
@@ -2108,12 +2318,12 @@ namespace opengl3
             //Console.WriteLine("y1: " + ps_rot[p1].Y+ " y2: " + ps_rot[p2].Y);
             return findLineFromRot(ps_rot, ps_rot[p1].Y, min);
         }
-         
+
         static int[][] findStarts(System.Drawing.PointF[] ps, int[] main, int[] addit)
         {
             int st_line1 = main[0];
             int st_line2 = addit[1];
-            if (ps[main[0]].Y<ps[main[1]].Y)
+            if (ps[main[0]].Y < ps[main[1]].Y)
             {
                 st_line1 = main[0];
                 st_line2 = addit[1];
@@ -2123,14 +2333,14 @@ namespace opengl3
                 st_line1 = addit[0];
                 st_line2 = main[1];
             }
-            var line1 = findLinePoints(ps, main[0], addit[0],main[2]);
+            var line1 = findLinePoints(ps, main[0], addit[0], main[2]);
             var line1_sort = sortLine(ps, line1, st_line1);
 
-            var line2 = findLinePoints(ps,  main[1], addit[1], main[2]);
+            var line2 = findLinePoints(ps, main[1], addit[1], main[2]);
             var line2_sort = sortLine(ps, line2, st_line2);
 
-           
-            return new int[][] { line1_sort ,  line2_sort };
+
+            return new int[][] { line1_sort, line2_sort };
         }
         static int[][] findStarts_asym(System.Drawing.PointF[] ps, int[] main, int[] addit)
         {
@@ -2159,7 +2369,7 @@ namespace opengl3
                 //Console.WriteLine("starts[0] == null || starts[1] == null");
                 return null;
             }
-            if(starts[0].Length!=starts[1].Length)
+            if (starts[0].Length != starts[1].Length)
             {
                 //Console.WriteLine("starts[0].Length!=starts[1].Length");
                 //Console.WriteLine(starts[0].Length+" "+starts[1].Length);
@@ -2168,7 +2378,7 @@ namespace opengl3
             var inds_sort = new List<int[]>();
             var side1 = 0;
             var side2 = 0;
-            if(ps[starts[0][0]].X < ps[starts[1][0]].X)
+            if (ps[starts[0][0]].X < ps[starts[1][0]].X)
             {
                 side1 = 0;
                 side2 = 1;
@@ -2178,7 +2388,7 @@ namespace opengl3
                 side1 = 1;
                 side2 = 0;
             }
-            for (int i=0; i< starts[0].Length;i++)
+            for (int i = 0; i < starts[0].Length; i++)
             {
                 var line = findLinePoints(ps, starts[side1][i], starts[side2][i], min);
                 var line_sort = sortLine(ps, line, starts[side1][i]);
@@ -2192,9 +2402,9 @@ namespace opengl3
         }
         static double calcAngleX_o(System.Drawing.PointF p1, System.Drawing.PointF p2)
         {
-            if( Math.Abs( p1.X - p2.X) <= 0.001)
+            if (Math.Abs(p1.X - p2.X) <= 0.001)
             {
-                return toDegree(Math.PI/2);
+                return toDegree(Math.PI / 2);
             }
             return toDegree(Math.Atan((p1.Y - p2.Y) / (p1.X - p2.X)));
         }
@@ -2202,7 +2412,7 @@ namespace opengl3
         {
             var v1 = new Point3d_GL(p1.X - p2.X, p1.Y - p2.Y);
             var v2 = new Point3d_GL(1);
-            var angle = Math.Sign(p1.Y - p2.Y)* Math.Acos( v1 ^ v2);
+            var angle = Math.Sign(p1.Y - p2.Y) * Math.Acos(v1 ^ v2);
             return toDegree(angle);
         }
         static double toDegree(double rad)
@@ -2215,10 +2425,10 @@ namespace opengl3
             var minY = float.MaxValue;
             int i_min = 0;
             int i_max = 0;
-            for(int i=0; i<ps.Length;i++)
+            for (int i = 0; i < ps.Length; i++)
             {
                 var y = ps[i].Y;
-                if (y>maxY)
+                if (y > maxY)
                 {
                     maxY = y;
                     i_max = i;
@@ -2229,7 +2439,7 @@ namespace opengl3
                     i_min = i;
                 }
             }
-            return new int[] { i_min, i_max,0 };
+            return new int[] { i_min, i_max, 0 };
         }
         static int[] findLineFromRot(System.Drawing.PointF[] ps, float offset, float _min)
         {
@@ -2240,31 +2450,31 @@ namespace opengl3
             {
                 var y = ps[i].Y - offset;
                 //Console.WriteLine("y: " + y);
-                if(y<wind*min && y>-wind*min)
+                if (y < wind * min && y > -wind * min)
                 {
                     inds.Add(i);
                 }
             }
-          //  Console.WriteLine("len: " + inds.Count + " min "+min);
+            //  Console.WriteLine("len: " + inds.Count + " min "+min);
             return inds.ToArray();
         }
-       
-        static int[] sortLine(System.Drawing.PointF[] ps, int[] _inds,int start_ind)
+
+        static int[] sortLine(System.Drawing.PointF[] ps, int[] _inds, int start_ind)
         {
             var inds_sort = new List<int>();
             var inds = new int[_inds.Length];
             _inds.CopyTo(inds, 0);
             var ind_st = getInd(inds, start_ind);
-            if(ind_st<0)
+            if (ind_st < 0)
             {
                 return null;
             }
             var st = _inds[ind_st];
             inds_sort.Add(st);
             inds = removeInd(inds, st);
-            for(int i = 0; i< _inds.Length-1;i++ )
+            for (int i = 0; i < _inds.Length - 1; i++)
             {
-               
+
                 var next = findNext(ps, inds, st);
                 st = next;
                 inds_sort.Add(st);
@@ -2274,41 +2484,41 @@ namespace opengl3
         }
         static int findNext(System.Drawing.PointF[] ps, int[] inds, int ind)
         {
-            if(inds.Length==1)
+            if (inds.Length == 1)
             {
                 return inds[0];
             }
             var min = float.MaxValue;
             int ind_min = 0;
-          
+
             for (int i = 0; i < inds.Length; i++)
             {
-               
+
                 var dist = distSq(ps[ind], ps[inds[i]]);
-      
+
                 if (dist < min)
                 {
                     min = dist;
                     ind_min = inds[i];
                     //Console.WriteLine("min: " + min+ " ind_min: " + ind_min);
                 }
-                
+
             }
             return ind_min;
         }
 
         static int getInd(int[] arr, int val)
         {
-            for(int i=0; i<arr.Length;i++)
+            for (int i = 0; i < arr.Length; i++)
             {
-                if(arr[i] == val)
+                if (arr[i] == val)
                 {
                     return i;
                 }
             }
             return int.MinValue;
         }
-       
+
         static int[] removeInd(int[] arr, int val)//special
         {
 
@@ -2323,10 +2533,10 @@ namespace opengl3
             return inds.ToArray();
         }
 
-       static System.Drawing.PointF[] arrFromP(System.Drawing.PointF[] ps, int[] ind)
+        static System.Drawing.PointF[] arrFromP(System.Drawing.PointF[] ps, int[] ind)
         {
             var ps_arr = new List<System.Drawing.PointF>();
-            for(int i=0; i<ind.Length; i++)
+            for (int i = 0; i < ind.Length; i++)
             {
                 ps_arr.Add(ps[ind[i]]);
             }
@@ -2338,7 +2548,7 @@ namespace opengl3
             var ps_arr = new List<System.Drawing.PointF>();
             for (int i = 0; i < ind.Length; i++)
             {
-                if (ind[i]!=null)
+                if (ind[i] != null)
                 {
                     for (int j = 0; j < ind[i].Length; j++)
                     {
@@ -2346,7 +2556,7 @@ namespace opengl3
                         ps_arr.Add(ps[ind[i][j]]);
                     }
                 }
-                
+
             }
 
 
@@ -2359,16 +2569,16 @@ namespace opengl3
             if (ind.Length == 0) { Console.WriteLine("ind.Length == 0"); return null; }
             if (ind[0] == null) { Console.WriteLine("ind[0] == null"); return null; }
             if (ind[0].Length == 0) { Console.WriteLine("ind[0].Length == 0"); return null; }
-            if (ind.Length * ind[0].Length != size.Width * size.Height) { Console.WriteLine("ind.Length * ind[0].Length!=size.Width * size.Height " + ind.Length+" "+ ind[0].Length+" "+ size.Width+" " + size.Height); return null; }
+            if (ind.Length * ind[0].Length != size.Width * size.Height) { Console.WriteLine("ind.Length * ind[0].Length!=size.Width * size.Height " + ind.Length + " " + ind[0].Length + " " + size.Width + " " + size.Height); return null; }
             var ps_arr = new System.Drawing.PointF[ind.Length, ind[0].Length];
-         
+
             for (int i = 0; i < ind.Length; i++)
             {
                 if (ind[i] != null)
                 {
                     for (int j = 0; j < ind[i].Length; j++)
                     {
-                        ps_arr[i,j] = ps[ind[i][j]];
+                        ps_arr[i, j] = ps[ind[i][j]];
                     }
                 }
             }
@@ -2378,14 +2588,14 @@ namespace opengl3
         static System.Drawing.PointF[,] arr_zero_to_up(System.Drawing.PointF[,] ps)
         {
             float k = 1f;
-            if(ps == null) return null ;
+            if (ps == null) return null;
             var ps_zu = new System.Drawing.PointF[ps.GetLength(0), ps.GetLength(1)];
             var psc = new System.Drawing.PointF[] { ps[0, 0], ps[ps.GetLength(0) - 1, 0], ps[0, ps.GetLength(1) - 1], ps[ps.GetLength(0) - 1, ps.GetLength(1) - 1] };
             var y_min = float.PositiveInfinity;
             var i_min = 0;
-            for(int i = 0; i < psc.Length; i++)
+            for (int i = 0; i < psc.Length; i++)
             {
-                if(psc[i].Y + k*psc[i].X < y_min)
+                if (psc[i].Y + k * psc[i].X < y_min)
                 {
                     y_min = psc[i].Y + k * psc[i].X;
                     i_min = i;
@@ -2401,9 +2611,9 @@ namespace opengl3
                     }
                 }
             }
-            else if (i_min==1)
+            else if (i_min == 1)
             {
-                for(int i = 0; i < ps_zu.GetLength(0); i++)
+                for (int i = 0; i < ps_zu.GetLength(0); i++)
                 {
                     for (int j = 0; j < ps_zu.GetLength(1); j++)
                     {
@@ -2417,7 +2627,7 @@ namespace opengl3
                 {
                     for (int j = 0; j < ps_zu.GetLength(1); j++)
                     {
-                        ps_zu[i, j] = ps[ i, ps.GetLength(1) - 1 - j];
+                        ps_zu[i, j] = ps[i, ps.GetLength(1) - 1 - j];
                     }
                 }
             }
@@ -2427,7 +2637,7 @@ namespace opengl3
                 {
                     for (int j = 0; j < ps_zu.GetLength(1); j++)
                     {
-                        ps_zu[i, j] = ps[ps.GetLength(0)-1 - i, ps.GetLength(1) - 1 - j];
+                        ps_zu[i, j] = ps[ps.GetLength(0) - 1 - i, ps.GetLength(1) - 1 - j];
                     }
                 }
             }
@@ -2440,7 +2650,7 @@ namespace opengl3
             {
                 for (int j = 0; j < ps.GetLength(1); j++)
                 {
-                    ps_un .Add(ps[ i, j]);
+                    ps_un.Add(ps[i, j]);
                 }
             }
             return ps_un.ToArray();
@@ -2455,33 +2665,31 @@ namespace opengl3
                 for (int j = 0; j < size.Height; j++)
                 {
 
-                    if(k<ps.Length)
+                    if (k < ps.Length)
                     {
                         ps_arr[ind[k][0], ind[k][1]] = ps[k]; k++;
                     }
-                    
+
                 }
             }
             return ps_arr;
         }
         static System.Drawing.PointF[,] arr2FromP(System.Drawing.PointF[] ps, int[][] ind)
         {
-            var ps_arr2 = new System.Drawing.PointF[ind.Length,ind[0].Length];
+            var ps_arr2 = new System.Drawing.PointF[ind.Length, ind[0].Length];
             var ps_list = new List<System.Drawing.PointF>();
             var dist = 0d;
             for (int i = 0; i < ind.Length; i++)
             {
                 for (int j = 0; j < ind[i].Length; j++)
                 {
-                    
+
                     ps_list.Add(ps[ind[i][j]]);
                     //dist = distSq(ps_list[ps_list.Count - 1], ps_list[ps_list.Count - 2]);
-                    ps_arr2 [i,j] = ps[ind[i][j]];
+                    ps_arr2[i, j] = ps[ind[i][j]];
                 }
             }
             return ps_arr2;
         }
     }
 }
-
-   
