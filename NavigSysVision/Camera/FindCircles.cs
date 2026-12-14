@@ -1326,6 +1326,68 @@ namespace opengl3
 
         /// <summary>субпиксельное уточнение центров в findCircles_v3 (false - прежнее поведение: центр масс контура)</summary>
         public static bool subpix_centres = true;
+
+        // ---------- black-hat для поиска тёмных кругов шаблона ----------
+        /// <summary>true - круги шаблона ищутся через black-hat (устойчиво к неравномерной подсветке и бликам); false - прежний адаптивный порог</summary>
+        public static bool use_blackhat = true;
+        /// <summary>размер ядра black-hat в пикселях полного кадра: больше диаметра круга в кадре, лучше в 1.5-2.5 раза</summary>
+        public static int blackhat_kernel = 120;
+        /// <summary>во сколько раз уменьшается кадр при оценке фона (фон гладкий, так намного быстрее)</summary>
+        public static int blackhat_downscale = 4;
+        /// <summary>порог = blackhat_otsu_k * порог Оцу, но не меньше blackhat_min_thresh; k меньше 1 - чтобы не терять бледные круги в блике</summary>
+        public static double blackhat_otsu_k = 0.5;
+        public static double blackhat_min_thresh = 8;
+        /// <summary>площадь пятна круга, пикс</summary>
+        public static double blackhat_min_area = 30;
+        public static double blackhat_max_area = 20000;
+        /// <summary>минимальная округлость пятна: fig = 1000*площадь/периметр^2, у круга ~80, у эллипса 2.5:1 ~60</summary>
+        public static double blackhat_min_fig = 40;
+        /// <summary>порог black-hat последнего кадра в этом потоке (для отладки)</summary>
+        [ThreadStatic] public static double last_blackhat_thresh;
+
+        /// <summary>
+        /// Black-hat: фон (морфологическое закрытие - тёмные пятна меньше ядра заливаются окружающим светлым) минус изображение.
+        /// Тёмные круги становятся яркими пятнами на почти нулевом фоне, плавные перепады освещённости и блики шире ядра вычитаются.
+        /// Возвращает бинарное изображение: круги = 255.
+        /// </summary>
+        public static Mat blackhat_binary(Mat gray_blur)
+        {
+            int ds = Math.Max(1, blackhat_downscale);
+            var small = new Mat();
+            if (ds > 1) CvInvoke.Resize(gray_blur, small, new Size(Math.Max(1, gray_blur.Width / ds), Math.Max(1, gray_blur.Height / ds)), 0, 0, Inter.Area);
+            else gray_blur.CopyTo(small);
+
+            int k = Math.Max(3, blackhat_kernel / ds) | 1;
+            var bg_small = new Mat();
+            using (var kernel = new Mat(k, k, DepthType.Cv8U, 1))
+            {
+                kernel.SetTo(new MCvScalar(1));
+                var anchor = new System.Drawing.Point(-1, -1);
+                var dil = new Mat();
+                // закрытие = расширение, затем сужение; постоянная граница (default): 0 для максимума и 255 для минимума - край кадра не влияет
+                CvInvoke.Dilate(small, dil, kernel, anchor, 1, default, new MCvScalar(0));
+                CvInvoke.Erode(dil, bg_small, kernel, anchor, 1, default, new MCvScalar(255));
+                dil.Dispose();
+            }
+            small.Dispose();
+
+            var bg = new Mat();
+            if (ds > 1) CvInvoke.Resize(bg_small, bg, gray_blur.Size, 0, 0, Inter.Linear);
+            else bg_small.CopyTo(bg);
+            bg_small.Dispose();
+
+            var bh = new Mat();
+            CvInvoke.Subtract(bg, gray_blur, bh);   // с насыщением: где кадр светлее фона - 0
+            bg.Dispose();
+
+            var bin = new Mat();
+            double t_otsu = CvInvoke.Threshold(bh, bin, 0, 255, ThresholdType.Binary | ThresholdType.Otsu);
+            double t = Math.Max(blackhat_min_thresh, blackhat_otsu_k * t_otsu);
+            CvInvoke.Threshold(bh, bin, t, 255, ThresholdType.Binary);
+            last_blackhat_thresh = t;
+            bh.Dispose();
+            return bin;
+        }
         /// <summary>если orderPoints не упорядочил сетку - упорядочить через гомографию (orderPoints_hom)</summary>
         public static bool order_by_homography = true;
         /// <summary>число кругов, найденных последним вызовом findCircles_v3 в этом потоке (для вывода на экран)</summary>
@@ -1539,7 +1601,15 @@ namespace opengl3
 
 
             CvInvoke.GaussianBlur(gray, im_tr, new Size(9, 9), -1);
-            if (find_cont)
+            // black-hat - только для шаблона (find_cont); маркеры (find_cont = false) ищутся как раньше
+            bool bh_mode = find_cont && use_blackhat;
+            if (bh_mode)
+            {
+                var bin = blackhat_binary(im_tr);
+                im_tr.Dispose();
+                im_tr = bin;
+            }
+            else if (find_cont)
             {
                 CvInvoke.AdaptiveThreshold(im_tr, im_tr, 255, AdaptiveThresholdType.MeanC, ThresholdType.BinaryInv, 29, 5);
             }
@@ -1553,16 +1623,20 @@ namespace opengl3
 
             VectorOfVectorOfPoint contours = new VectorOfVectorOfPoint();
             Mat hier = new Mat();
-            CvInvoke.FindContours(im_tr, contours, hier, RetrType.Ccomp, ChainApproxMethod.ChainApproxSimple);
+            // black-hat даёт сплошные пятна: нужны только внешние контуры (дырка от блика внутри круга не мешает)
+            CvInvoke.FindContours(im_tr, contours, hier, bh_mode ? RetrType.External : RetrType.Ccomp, ChainApproxMethod.ChainApproxSimple);
 
             var contours_comp = ContourCV.contourCVs(contours);
             ContourCV.comp_cents_lite(ref contours_comp);
 
-            contours_comp = ContourCV.size_filter(contours_comp, 20, 4500);
+            if (bh_mode) contours_comp = ContourCV.size_filter(contours_comp, blackhat_min_area, blackhat_max_area);
+            else contours_comp = ContourCV.size_filter(contours_comp, 20, 4500);
 
             if (find_cont)
             {
-                contours_comp = ContourCV.only_same_centres_v2(contours_comp, 3);
+                // адаптивный порог даёт кольца (пары контуров с общим центром), black-hat - сплошные пятна: отсев по округлости
+                if (bh_mode) contours_comp = ContourCV.figure_filter(contours_comp, blackhat_min_fig, double.MaxValue);
+                else contours_comp = ContourCV.only_same_centres_v2(contours_comp, 3);
                 contours_comp = ContourCV.filter_pattern_ps(contours_comp, pattern_size.Width * pattern_size.Height);
             }
 
