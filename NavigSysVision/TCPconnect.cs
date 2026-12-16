@@ -157,7 +157,7 @@ namespace opengl3
             port = _port;
             buffer_in = new StringBuilder();
             buffer_out = "";
-            remoteIPAddress = IPAddress.Parse("127.0.0.1");
+            remoteIPAddress = IPAddress.Parse("10.10.10.120");
             remoteIpEndPoint = new IPEndPoint(remoteIPAddress, 62000);
         }
         public string getBuffer()
